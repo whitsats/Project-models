@@ -153,3 +153,9 @@
 
 #### Task 4.3：讲义格式一键构建/导出脚本
 - **内容**：按 Gate 1 用户选定的最终交付形式，提供基于仓库 Markdown 唯一数据源的一键构建脚本（如 `pandoc` 批量转 Word/PDF，或轻量静态网页文档站直接渲染 Mermaid 图解），实测跑通输出样例。
+
+---
+
+## 附录：跨模块概念与场景速查索引
+
+为避免 `PLAN.md` 随模块增加无限膨胀而消耗后续 Harness 进场上下文，全课程共享的白话术语与场景速查已独立沉淀至 [`00-roadmap/glossary.md`](./00-roadmap/glossary.md)（各讲义正文内部仍按 `templates/module-template.md` 必填各自自包含的 §0 小抄）。Step 3 交付新模块时**不再往 `PLAN.md` 追加附录**。

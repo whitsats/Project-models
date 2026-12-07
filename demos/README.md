@@ -30,7 +30,7 @@ demos/
 | 编号 | 目录名 | 对应模块 | 语言 | 体量 | 状态 |
 | --- | --- | --- | --- | --- | --- |
 | `D1` | `java-micro-demos/d01-approval-acl` | `M2`+`M3` | Java | 小 | 待开发 |
-| `D2` | `java-micro-demos/d02-inventory-oversell` | `M4` | Java | 小 | 待开发 |
+| `D2` | `java-micro-demos/d02-inventory-oversell` | `M4` | Java | 小 | ✅ 已定稿（Gate 2 通过） |
 | `D3` | `java-micro-demos/d03-idempotency-mq` | `M5` | Java | 小 | 待开发 |
 | `D4` | `java-micro-demos/d04-redis-consistency` | `M6` | Java | 小 | 待开发 |
 | `D5` | `java-micro-demos/d05-deep-paging-export` | `M7` | Java | 小 | 待开发 |
@@ -43,4 +43,4 @@ demos/
 ## 安全与验证硬标准
 
 - 所有密钥统一走 `.env` / 环境变量，严禁明文入库。
-- 每个微 Demo 交付前必须实测编译、启动并跑通演示步骤，附带直观网页演示台或清晰分步日志。
+- 每个微 Demo 交付前必须实测编译、启动并跑通演示步骤，演示网页**标配同屏关键代码展示面板**（随按钮/模式联动切换并高亮核心语句，**逐行配大白话中文注释**，标注真实源码文件名与行号，无需切 IDE 即可授课）。

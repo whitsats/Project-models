@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>D2 库存扣减防超卖 · 100 并发抢 10 件</title>
+  <style>
+    :root {
+      --bg: #0f172a; --panel: #1b2437; --line: #2c3a52;
+      --text: #e6edf7; --muted: #93a3bd; --ok: #34d399; --bad: #f87171; --warn: #fbbf24;
+      --brand: #60a5fa;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 24px 20px 52px; background: var(--bg); color: var(--text);
+      font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+    }
+    .wrap { max-width: 1180px; margin: 0 auto; }
+    h1 { font-size: 22px; margin: 0 0 6px; }
+    .sub { color: var(--muted); font-size: 13px; margin-bottom: 18px; line-height: 1.7; }
+    .panel {
+      background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+      padding: 16px 18px; margin-bottom: 14px;
+    }
+    .controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+    .field { display: flex; flex-direction: column; gap: 6px; }
+    .field label { font-size: 12px; color: var(--muted); }
+    .field input {
+      width: 110px; padding: 8px 10px; border-radius: 8px;
+      border: 1px solid var(--line); background: #101a2b; color: var(--text); font-size: 14px;
+    }
+    button {
+      cursor: pointer; border: none; border-radius: 8px; padding: 10px 16px;
+      font-size: 14px; font-weight: 600; color: #08131f; background: var(--brand);
+      transition: filter .15s;
+    }
+    button:hover:not(:disabled) { filter: brightness(1.1); }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    button.danger { background: var(--bad); }
+    button.ok { background: var(--ok); }
+    button.warn { background: var(--warn); }
+    .hint { color: var(--muted); font-size: 12px; margin-top: 10px; line-height: 1.6; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+    .card {
+      border: 1px solid var(--line); border-radius: 10px; padding: 14px; background: #131c2c;
+      transition: border-color .15s;
+    }
+    .card.active { border-color: var(--brand); }
+    .card h3 { margin: 0 0 4px; font-size: 14px; }
+    .card .desc { color: var(--muted); font-size: 11.5px; line-height: 1.5; min-height: 32px; }
+    .card .verdict { margin-top: 10px; font-size: 13px; line-height: 1.5; }
+    .good { color: var(--ok); }
+    .evil { color: var(--bad); }
+    .idle { color: var(--muted); }
+    .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 10px; }
+    .metrics div { background: #0f1928; border-radius: 8px; padding: 8px 6px; text-align: center; }
+    .metrics span { display: block; font-size: 11px; color: var(--muted); }
+    .metrics b { font-size: 16px; }
+    .warn-text { color: var(--warn); }
+
+    .diff-box {
+      margin-top: 14px; border: 1px solid #2b4162; border-radius: 10px;
+      background: #101b2e; padding: 12px 14px; font-size: 12.5px; line-height: 1.65;
+    }
+    .diff-box .diff-title { font-weight: 700; color: var(--brand); margin-bottom: 6px; }
+    .diff-grid { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 12px; }
+    .diff-grid th, .diff-grid td { border: 1px solid var(--line); padding: 6px 8px; text-align: left; }
+    .diff-grid th { background: #16233a; color: #cbd5e1; }
+    .diff-tip { margin-top: 8px; color: var(--muted); font-size: 11.5px; }
+
+    /* 下半区：左栏关键代码 + 右栏实时日志 */
+    .split { display: grid; grid-template-columns: 1.25fr 1fr; gap: 14px; }
+    @media (max-width: 900px) { .split { grid-template-columns: 1fr; } }
+
+    .sec-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+    .sec-head h3 { margin: 0; font-size: 14px; }
+    .sec-head small { color: var(--muted); font-size: 12px; font-family: Consolas, monospace; }
+
+    .code-tabs { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+    .code-tab {
+      padding: 5px 10px; font-size: 12px; font-weight: 600; border-radius: 6px;
+      background: #101a2b; color: var(--muted); border: 1px solid var(--line);
+    }
+    .code-tab.active { background: #1e3a5f; color: #fff; border-color: var(--brand); }
+
+    .code-box {
+      background: #0a1220; border: 1px solid var(--line); border-radius: 10px;
+      padding: 10px 0; overflow-x: auto; min-height: 240px;
+      font-family: Consolas, "Courier New", monospace; font-size: 12.5px; line-height: 1.7;
+    }
+    .code-line { display: flex; padding: 0 12px; white-space: pre-wrap; word-break: break-all; }
+    .code-line .ln { width: 30px; flex-shrink: 0; color: #51627f; user-select: none; }
+    .code-line.comment-row { color: #7dd3fc; font-size: 12px; padding-top: 3px; }
+    .code-line.comment-row .ln { color: transparent; }
+    .code-line.hl-bad { background: rgba(248, 113, 113, 0.16); border-left: 3px solid var(--bad); padding-left: 9px; }
+    .code-line.hl-ok  { background: rgba(52, 211, 153, 0.14); border-left: 3px solid var(--ok); padding-left: 9px; }
+    .code-note {
+      margin-top: 10px; padding: 8px 10px; border-radius: 8px; font-size: 12.5px; line-height: 1.6;
+      background: #101a2b; border-left: 3px solid var(--brand); color: #cbd5e1;
+    }
+
+    .logs {
+      background: #0a1220; border: 1px solid var(--line); border-radius: 10px;
+      padding: 12px; height: 324px; overflow-y: auto;
+      font-family: Consolas, "Courier New", monospace; font-size: 12px; line-height: 1.65;
+    }
+    .logs .t-ok { color: var(--ok); }
+    .logs .t-bad { color: var(--bad); }
+    .logs .head { color: var(--brand); }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <h1>库存扣减防超卖 · 100 并发抢 10 件</h1>
+  <div class="sub">
+    同样的 100 个请求、同样的 10 件库存，只换扣减方式：<b>无锁先查后改</b>必然超卖；
+    <b>数据库条件更新</b>与 <b>Redis 预扣</b>刚好卖出 10 件。
+    每次点击都会把库存重置成下面的「初始库存」，并同步切换左下角对应的<b>关键代码锚点</b>，方便课堂不切 IDE 直接对照讲逻辑。
+  </div>
+
+  <div class="panel">
+    <div class="controls">
+      <div class="field">
+        <label>并发请求数</label>
+        <input id="workers" type="number" value="100" min="1" max="500"/>
+      </div>
+      <div class="field">
+        <label>初始库存</label>
+        <input id="stock" type="number" value="10" min="1" max="1000"/>
+      </div>
+      <button id="btn-naive" class="danger">① 无锁扣减（复现超卖）</button>
+      <button id="btn-condition" class="ok">② 数据库条件更新</button>
+      <button id="btn-redis" class="warn">③ Redis 预扣</button>
+      <button id="btn-reset" style="background:#4b5563;color:#e6edf7">重置库存</button>
+    </div>
+    <div class="hint">
+      当前库存：<b id="cur-stock">-</b> ·
+      Redis：<b id="redis-state">检测中…</b>
+      <br/>
+      模式③需要先启动共享中间件：<code>cd demos/infra &amp;&amp; docker compose up -d redis</code>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="cards">
+      <div class="card" id="card-naive">
+        <h3>① 无锁「先查后改」</h3>
+        <div class="desc">SELECT 库存 → 判空 → 写回 qty-1，判断与扣减不在一个原子动作里。</div>
+        <div class="verdict idle">待运行</div>
+        <div class="metrics"></div>
+      </div>
+      <div class="card" id="card-condition">
+        <h3>② 数据库条件更新</h3>
+        <div class="desc">UPDATE ... SET qty=qty-1 WHERE qty&gt;0，判断塞进 WHERE，由行锁兜底。</div>
+        <div class="verdict idle">待运行</div>
+        <div class="metrics"></div>
+      </div>
+      <div class="card" id="card-redis">
+        <h3>③ Redis 预扣（Lua）</h3>
+        <div class="desc">Lua 原子扣减把漏斗前移到缓存，DB 只承接真正扣减成功的流量。</div>
+        <div class="verdict idle">待运行</div>
+        <div class="metrics"></div>
+      </div>
+    </div>
+
+    <div class="diff-box">
+      <div class="diff-title">②「数据库条件更新」vs ③「Redis 预扣」核心区别（为什么结果都是卖出 10 件，秒杀还要加 Redis？）</div>
+      <table class="diff-grid">
+        <thead>
+          <tr>
+            <th style="width:16%">对比维度</th>
+            <th style="width:42%">② 数据库条件更新（常规并发首选）</th>
+            <th style="width:42%">③ Redis Lua 预扣（秒杀热点必选）</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><b>打到 DB 的写次数</b></td>
+            <td><b class="warn-text">100 次全打进数据库</b>（90 次全是无效抢锁空跑）</td>
+            <td><b class="good">仅 10 次写数据库</b>（90 次在 Redis 内存直接拦掉，削峰 90%）</td>
+          </tr>
+          <tr>
+            <td><b>1 万人抢 10 件时</b></td>
+            <td>1 万个线程全压同一行 InnoDB 行锁 → <b>数据库连接池打满雪崩</b></td>
+            <td>9,990 个售罄在内存毫秒级挡回 → <b>打到 MySQL 依然只有 10 次</b></td>
+          </tr>
+          <tr>
+            <td><b>付出的工程代价</b></td>
+            <td><b>零额外组件、强一致</b>（1 条 SQL 搞定，绝不过度设计）</td>
+            <td>多一层 Redis → <b>引入双写一致性问题</b>，必须配落库补偿队列 + 定时对账 + Redis 不可用 fail-fast</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="diff-tip">注：本机 Demo 里 ② 用进程内 H2 内存库（无网络耗时），所以 ② 的 ms 耗时可能短于走 Docker 网络的 ③；请重点看上面最关键的指标——<b>「打到 DB 写次数」：100 次 vs 10 次</b>。</div>
+    </div>
+  </div>
+
+  <div class="split">
+    <div class="panel" id="code-panel">
+      <div class="sec-head">
+        <h3>关键代码锚点（随演示切换）</h3>
+        <small id="code-file">InventoryService.java</small>
+      </div>
+      <div class="code-tabs">
+        <button type="button" class="code-tab active" data-mode="naive">① 无锁先查后改</button>
+        <button type="button" class="code-tab" data-mode="condition">② DB 条件更新</button>
+        <button type="button" class="code-tab" data-mode="redis">③ Redis Lua 预扣</button>
+      </div>
+      <div class="code-box" id="code-box"></div>
+      <div class="code-note" id="code-note"></div>
+    </div>
+
+    <div class="panel">
+      <div class="sec-head">
+        <h3>执行日志（最多展示 60 条）</h3>
+        <small id="log-tag">—</small>
+      </div>
+      <div class="logs" id="logs"><span class="head">点击上方任意按钮开始压测…</span></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const MODES = ['naive', 'condition', 'redis'];
+  const LABEL = { naive: '无锁扣减', condition: '数据库条件更新', redis: 'Redis 预扣' };
+  const logsEl = document.getElementById('logs');
+  const logTag = document.getElementById('log-tag');
+
+  // 与 InventoryService.java 完全一致的关键代码片段（每行配大白话中文注释，方便弱基础学生看懂）
+  const CODE_SNIPPETS = {
+    naive: {
+      file: 'InventoryService.java · L59–L68 · deductNaive()',
+      note: '破案关键：第 60 行「查库存」和第 66 行「写回 qty - 1」之间存在竞态时间窗，100 个线程同时读到 10 并互相覆盖写回 9 → 卖出 100 件、库存却还剩 8~9。',
+      lines: [
+        { n: 59, t: 'public Result deductNaive() {', c: '// 反面教材：先把库存查出来，再在 Java 内存里判断并写回' },
+        { n: 60, t: '    Integer qty = jdbc.queryForObject("SELECT qty FROM stock WHERE id = ?", Integer.class, skuId);', c: '// ① 查库存：100 个并发线程几乎同时都读到了 10', hl: 'bad' },
+        { n: 61, t: '    if (qty == null || qty <= 0) {', c: '// ② 在 Java 里判断够不够（此时大家都觉得 10 > 0）' },
+        { n: 62, t: '        return Result.SOLD_OUT;', c: '//    没货才拦截；但并发下根本拦不住' },
+        { n: 63, t: '    }' },
+        { n: 64, t: '    sleepQuietly(2);', c: '// ⚠️ 竞态时间窗：真实业务里这里还有校验、算价、组装订单', hl: 'bad' },
+        { n: 66, t: '    jdbc.update("UPDATE stock SET qty = ? WHERE id = ?", qty - 1, skuId);', c: '// ③ 覆盖写回 9：后写的人把前 99 次扣减全覆盖掉了！', hl: 'bad' },
+        { n: 67, t: '    return Result.SUCCESS;', c: '//    结果 100 个线程全返回「扣减成功」→ 严重超卖' },
+        { n: 68, t: '}' }
+      ]
+    },
+    condition: {
+      file: 'InventoryService.java · L73–L78 · deductByCondition()',
+      note: '破案关键：把「库存够不够」塞进 WHERE qty > 0，数据库对同一行的 UPDATE 自动加行锁串行执行，返回影响行数 1=扣到、0=售罄；但注意 100 个请求全部打到了数据库！',
+      lines: [
+        { n: 73, t: 'public Result deductByCondition() {', c: '// 正解一（常规并发）：不先查库，直接让数据库一条 SQL 判并扣' },
+        { n: 75, t: '    int rows = jdbc.update(', c: '// jdbc.update 返回「这次真正改了几行数据」（100 个并发全会打到这里）' },
+        { n: 76, t: '            "UPDATE stock SET qty = qty - 1, version = version + 1 WHERE id = ? AND qty > 0", skuId);', c: '// ✅ 核心：把判断塞进 WHERE qty > 0，InnoDB 行锁保证同一行自动排队', hl: 'ok' },
+        { n: 77, t: '    return rows == 1 ? Result.SUCCESS : Result.SOLD_OUT;', c: '// ✅ 改了 1 行 = 抢到了；改了 0 行 = 库存已为 0，直接返回售罄', hl: 'ok' },
+        { n: 78, t: '}' }
+      ]
+    },
+    redis: {
+      file: 'InventoryService.java · L29–L36 & L83–L100 · LUA_PREDUCT / deductByRedis()',
+      note: '破案关键：Lua 在 Redis 单线程里原子执行「get → 判断 >0 → decr」，90 个售罄请求在内存层直接挡回（打到 DB 写次数从 100 降到 10），仅 10 个成功流量落库并做条件更新兜底。',
+      lines: [
+        { n: 29, t: 'private static final String LUA_PREDUCT = """', c: '// Redis Lua 脚本：整段一次执行完，中间绝不插队（原子性）' },
+        { n: 30, t: "        local stock = tonumber(redis.call('get', KEYS[1]))", c: '-- ① 从 Redis 内存读当前库存（KEYS[1] = demo:stock:1）', hl: 'ok' },
+        { n: 31, t: '        if stock and stock > 0 then', c: '-- ② 判断库存是否 > 0', hl: 'ok' },
+        { n: 32, t: "            redis.call('decr', KEYS[1]); return 1", c: '-- ③ 够就立刻减 1 并返回 1（预扣成功）', hl: 'ok' },
+        { n: 34, t: '        end; return 0', c: '--    不够直接返回 0（已售罄，不给进数据库）' },
+        { n: 36, t: '        """;' },
+        { n: 83, t: 'public Result deductByRedis() {', c: '// 正解二（秒杀削峰）：先在内存发号占位，抢到号才写数据库' },
+        { n: 86, t: '    Long ok = redis.execute(PREDUCT_SCRIPT, List.of(stockKey));', c: '// ✅ 把 Lua 交给 Redis 原子执行，100 并发瞬间在内存筛出 10 个', hl: 'ok' },
+        { n: 92, t: '    if (ok == null || ok == 0L) return Result.SOLD_OUT;', c: '// ✅ 90 个售罄请求在这里直接挡回去，完全不碰数据库！', hl: 'ok' },
+        { n: 97, t: '    int rows = jdbc.update("UPDATE stock SET qty = qty - 1, version = version + 1 WHERE id = ? AND qty > 0", skuId);', c: '// ✅ 只有抢到号的 10 个流量落库（DB 压力直降 90%），仍用 WHERE qty > 0 兜底', hl: 'ok' },
+        { n: 99, t: '    return rows == 1 ? Result.SUCCESS : Result.SOLD_OUT;', c: '//    按 DB 真实更新行数返回最终结果（生产中落库失败走补偿/对账）' },
+        { n: 100, t: '}' }
+      ]
+    }
+  };
+
+  function renderCode(mode) {
+    const spec = CODE_SNIPPETS[mode] || CODE_SNIPPETS.naive;
+    document.getElementById('code-file').textContent = spec.file;
+    document.getElementById('code-note').textContent = spec.note;
+    const box = document.getElementById('code-box');
+    box.innerHTML = '';
+    spec.lines.forEach(item => {
+      const hlClass = item.hl === 'bad' ? ' hl-bad' : (item.hl === 'ok' ? ' hl-ok' : '');
+      if (item.c) {
+        const crow = document.createElement('div');
+        crow.className = 'code-line comment-row' + hlClass;
+        const cln = document.createElement('span');
+        cln.className = 'ln';
+        cln.textContent = '·';
+        const cm = document.createElement('span');
+        const indent = (item.t.match(/^\s*/) || [''])[0];
+        cm.textContent = indent + item.c;
+        crow.appendChild(cln);
+        crow.appendChild(cm);
+        box.appendChild(crow);
+      }
+      const row = document.createElement('div');
+      row.className = 'code-line' + hlClass;
+      const ln = document.createElement('span');
+      ln.className = 'ln';
+      ln.textContent = item.n;
+      const code = document.createElement('span');
+      code.textContent = item.t;
+      row.appendChild(ln);
+      row.appendChild(code);
+      box.appendChild(row);
+    });
+    document.querySelectorAll('.code-tab').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.mode === mode);
+    });
+    MODES.forEach(m => {
+      document.getElementById('card-' + m).classList.toggle('active', m === mode);
+    });
+  }
+
+  function setBusy(busy) {
+    MODES.forEach(m => document.getElementById('btn-' + m).disabled = busy);
+    document.getElementById('btn-reset').disabled = busy;
+  }
+
+  function renderLogs(lines, title) {
+    logTag.textContent = title;
+    logsEl.innerHTML = '';
+    lines.forEach(line => {
+      const div = document.createElement('div');
+      const bad = line.includes('异常') || line.includes('超时');
+      div.className = bad ? 't-bad' : (line.includes('售罄') ? '' : 't-ok');
+      div.textContent = line;
+      logsEl.appendChild(div);
+    });
+    logsEl.scrollTop = 0;
+  }
+
+  function renderCard(mode, data) {
+    const card = document.getElementById('card-' + mode);
+    const verdict = card.querySelector('.verdict');
+    const metrics = card.querySelector('.metrics');
+    const oversold = data.oversold;
+    const hasFailed = (data.failed || 0) > 0 || (data.verdict && data.verdict.includes('超时'));
+    const hasProblem = oversold > 0 || hasFailed;
+
+    verdict.className = 'verdict ' + (hasProblem ? 'evil' : 'good');
+    verdict.textContent = data.verdict;
+
+    const dbWriteClass = mode === 'redis' ? 'good' : (mode === 'condition' ? 'warn-text' : 'evil');
+    metrics.innerHTML = `
+      <div><span>成功 / 拦截</span><b class="${hasProblem ? 'evil' : 'good'}">${data.success}/${data.soldOut}</b></div>
+      <div><span>打到 DB 写次数</span><b class="${dbWriteClass}">${data.dbWrites} 次</b></div>
+      <div><span>最终库存</span><b class="${(data.finalStock < 0 || oversold > 0) ? 'evil' : ''}">${data.finalStock}</b></div>
+      <div><span>耗时</span><b>${data.elapsedMs}ms</b></div>`;
+  }
+
+  async function refreshState() {
+    try {
+      const res = await fetch('/api/state');
+      const s = await res.json();
+      document.getElementById('cur-stock').textContent = s.stock;
+      const redisEl = document.getElementById('redis-state');
+      redisEl.textContent = s.redisReady ? '已连接' : '未连接（模式③会提示）';
+      redisEl.className = s.redisReady ? 'good' : 'evil';
+      return s;
+    } catch (e) {
+      document.getElementById('cur-stock').textContent = '读取失败';
+    }
+  }
+
+  async function run(mode) {
+    const workers = Number(document.getElementById('workers').value) || 100;
+    const stock = Number(document.getElementById('stock').value) || 10;
+
+    renderCode(mode);
+    setBusy(true);
+    logsEl.innerHTML = `<span class="head">[${LABEL[mode]}] 发令枪已响：${workers} 个线程同时抢 ${stock} 件…</span>`;
+
+    try {
+      const res = await fetch(`/api/run?mode=${mode}&workers=${workers}&stock=${stock}`);
+      const data = await res.json();
+
+      if (!res.ok) {
+        const title = `[${LABEL[mode]}] 未能执行`;
+        renderLogs([`⚠️ ${data.message || '请求失败'}`], title);
+        const card = document.getElementById('card-' + mode);
+        card.querySelector('.verdict').className = 'verdict evil';
+        card.querySelector('.verdict').textContent = data.message || '请求失败';
+        return;
+      }
+
+      const header = [
+        `[${LABEL[mode]}] 并发=${data.workers} · 初始库存=${data.stock} · 打到DB写=${data.dbWrites}次 · 耗时=${data.elapsedMs}ms`,
+        data.verdict
+      ];
+      renderLogs(header.concat(data.logs.slice(0, 40)), LABEL[mode]);
+      renderCard(mode, data);
+    } catch (e) {
+      renderLogs([`⚠️ 调用失败：${e.message}`], LABEL[mode]);
+    } finally {
+      setBusy(false);
+      refreshState();
+    }
+  }
+
+  MODES.forEach(m => document.getElementById('btn-' + m).addEventListener('click', () => run(m)));
+  document.querySelectorAll('.code-tab').forEach(btn => {
+    btn.addEventListener('click', () => renderCode(btn.dataset.mode));
+  });
+
+  document.getElementById('btn-reset').addEventListener('click', async () => {
+    const stock = Number(document.getElementById('stock').value) || 10;
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/reset?stock=${stock}`, { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) {
+        renderLogs([`⚠️ 重置失败：${data.message || '请求失败'}`], '重置库存');
+        return;
+      }
+      MODES.forEach(m => {
+        const card = document.getElementById('card-' + m);
+        card.querySelector('.verdict').className = 'verdict idle';
+        card.querySelector('.verdict').textContent = '待运行';
+        card.querySelector('.metrics').innerHTML = '';
+      });
+      logsEl.innerHTML = `<span class="head">库存已重置为 ${data.stock} 件（不触发扣减），可重新对比三种方式。</span>`;
+      logTag.textContent = '—';
+    } catch (e) {
+      renderLogs([`⚠️ 重置失败：${e.message}`], '重置库存');
+    } finally {
+      setBusy(false);
+      refreshState();
+    }
+  });
+
+  renderCode('naive');
+  refreshState();
+</script>
+</body>
+</html>

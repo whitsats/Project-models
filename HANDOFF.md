@@ -6,58 +6,48 @@
 
 ## 1. 当前状态快照
 
-- **当前所处阶段**：**Step 1 调研 + 独立审阅 + `⛔ Gate 1` 已正式勾选冻结（2026-12-07）** -> **立即进入 `Step 2 / Task 2.1`（搭建共享微 Demo 底座）**
-- **当前阻塞/闸门**：无阻塞；完成 Step 2（共享底座 + 1 个 P0 模块样板）后停在 **`⛔ Gate 2`** 请用户定调验收
+- **当前所处阶段**：**Step 2（Task 2.1 + 2.2）已完成，且 `⛔ Gate 2` 已于 2026-12-07 正式验收通过** -> **立即进入 `Step 3 / Batch A`**
+- **当前阻塞/闸门**：无阻塞；Step 3 按 **Batch A → B → C → D** 分批交付，每批结束后停在 **`⛔ Gate 3`** 抽审放行
 - **最后更新时间**：2026-12-07
 
 ---
 
-## 2. Gate 1 已冻结决策（2026-12-07 用户确认拍板，严禁后续擅自更改）
+## 2. 已冻结硬基线（Gate 1 + Gate 2 均已定调，Step 3 严格照此复用）
 
-1. **核心交付定位**：面向基础薄弱 Java+AI 全栈学生的 **20 整讲《简历项目通用模块讲义》**（4 周 × 5 讲），**以讲逻辑为主 + 必配架构/流转图解 + 15~40 行关键代码点睛 + 10 个单场景可启动微 Demo 演示**。
-2. **核心场景锁定（11 个高覆盖母型 + 53 换皮/认知，零增课时/Demo）**：`A1` 电商订单、`A2` 库存/WMS、`A4` CRM 权限、`B1` OA 审批、`B3` 费控报销、`C1` 客服工单、`D1` 报表指标、`I1` 题库考试、`K1` 支付对账、`L1` 企业知识库、`N4` 文档智能抽取（全部复用 20 整讲 + 10 微 Demo；`B2` 人事、`G1` 医疗、`H1` 12345 均为这 11 母型的排列组合，直接换皮覆盖）。
-3. **技术栈基线（已修正 R1 采样配额偏差并剔除 48 条算法/研究岗，可复算）**：
-   - 全池 2260 条中 `zl-01-java` 占 `1708/2260 = 75.6%`（剔除 48 条算法/研究岗后 `1690/2212 = 76.4%`）；剔除非开发岗与算法/研究岗后，经 `.tmp/verify_v51.py` 复算并落盘至 [`00-roadmap/research/_v51-target-stats.json`](./00-roadmap/research/_v51-target-stats.json)（Java+AI 工程岗 `n=278` / AI 应用工程岗 `n=82`）：大模型 **77.3%/69.5%**、Agent **59.4%/50.0%**、Python **58.3%/61.0%**、RAG **40.6%/29.3%**、Function Calling **22.3%/24.4%**、Dify 等 **13.7%/12.2%**、Spring AI **11.5%**、MCP **10.8%/9.8%**、LangGraph **10.1%/8.5%**。
-   - **最终技术栈**：JDK 21 + Spring Boot 3.x + MyBatis-Plus + MySQL + Redis + MQ（选 1）+ 鉴权/数据权限；AI 侧覆盖 Spring AI 1.x（模型抽象）、会话记忆/SSE、RAG 全链（解析/混合检索/RRF/Rerank/引用/检索前权限过滤）、Function Calling + MCP 连接演示、Python 轻旁路（FastAPI + LangGraph 最小编排 + Dify 边界认知）、评测与可观测；详见 [`AGENTS.md`](./AGENTS.md) §2。
-4. **课程模块锁定（M0–M16，共 20 整讲，100%）**：总纲 1 讲（5%）+ 传统 Java 9 讲（45%，已合并文件异步与操作审计留痕）+ AI/Agent/RAG/MCP 8 讲（40%，已补齐会话记忆/SSE 与 Agent 编排/Python 轻旁路）+ 部署排错与面试防穿帮 2 讲（10%）；完整列表见 [`00-roadmap/00-selection-menu.md`](./00-roadmap/00-selection-menu.md) 表 3。
-5. **微 Demo 锁定（D1–D10，共 10 个：Java 8 + Python 2）**：完整清单见 [`00-roadmap/00-selection-menu.md`](./00-roadmap/00-selection-menu.md) 表 4（已合并知识库引用+权限拒答为 `D7`，合并 Python 混合检索+20 题评测为 `D8`，新增 `D10` FastAPI+LangGraph 轻编排，砍掉冷门审计哈希链 Demo）。
-6. **讲义交付格式锁定**：**轻量网页文档站**（原生渲染 Mermaid 与交互图解；Step 4 按需另行 `pandoc` 导出 PDF）。
+1. **讲义与教学定位**：20 整讲（`M0–M16`，4 周 × 5 讲），**以讲逻辑为主 + §0 必写白话术语小抄（首次出现就近注解）+ Mermaid 架构/流转图解（须经 `mmdc` 校验零语法错）+ 15~40 行关键代码锚点 + 跨行业换皮对照 + L1/L2/L3 三层追问与 T3 源码收口**；交付形态为 **轻量网页文档站**。
+2. **核心场景（11 母型 + 53 换皮，零增课时/Demo）**：`A1` 电商订单、`A2` 库存/WMS、`A4` CRM 权限、`B1` OA 审批、`B3` 费控报销、`C1` 客服工单、`D1` 报表指标、`I1` 题库考试、`K1` 支付对账、`L1` 企业知识库、`N4` 文档智能抽取（详见 [`00-roadmap/00-selection-menu.md`](./00-roadmap/00-selection-menu.md)）。
+3. **技术栈与微 Demo 硬规范（详见 [`AGENTS.md`](./AGENTS.md) §2–§3）**：
+   - 共享底座已实测就绪：`demos/infra/docker-compose.yml`（端口 `3307/6380/5673+15673/5433`，MySQL 已授权 `demo` 访问 `demo_inventory`/`demo_order`）、`demos/java-micro-demos/pom.xml`（JDK 21 + Spring Boot 3.4.5 + Spring AI 1.0.0 BOM + MyBatis-Plus + Redisson）、`demos/python-micro-demos/pyproject.toml`（`uv` 锁 Python 3.12.13）、`demos/.env.example`（零明文密钥）。
+   - **微 Demo 样板标准（以 `M4` + `D2` 为准）**：体量小而精；一键启动（能用 H2 零依赖起基础演示、外接中间件时须实时探测 fail-fast 返回可读提示，不静默降级）；**演示网页标配左栏「同屏关键代码锚点」（随按钮/Tab 联动切换 + 逐行大白话中文注释 + 精确源码行号 + 红/绿高亮）与核心差异指标对照**。
+4. **跨 Harness 控费红线**：**严禁往 `PLAN.md` 塞教学附录**！各讲义自带 §0 小抄，跨模块公共术语统一沉淀至 [`00-roadmap/glossary.md`](./00-roadmap/glossary.md)。
 
 ---
 
-## 3. 本机实测环境与历史资料位置（无需重复探测）
+## 3. 本机环境与可复算底稿（无需重复探测）
 
-- **工具链**：OpenJDK `21.0.12.1 LTS` / Maven `3.9.9` / 系统 Python `3.14.10` + `uv 0.13.7`（⚠️ **Python 微 Demo 必须用 `uv` 锁定 Python 3.12**） / Node `v24.12.0` + `pnpm 10.33.2` / Docker `29.6.2` / `pandoc` / `markitdown` / `pwsh`
-- **调研底稿与校验脚本**：`00-roadmap/research/00~05-*.md`、`_research-log.md`（S1–S22）与 `_v51-target-stats.json`（v5.1 可复算口径底稿）；一手原始 JD 在 `00-roadmap/raw-jds/`（已 `.gitignore`）。`.tmp/` 中旧的 4 个 v4 自检脚本（`audit_final.py`/`check_structure.py`/`check_deliverable.py`/`check_card.py`）仅针对 v4 归档态、已退役；**v5.1 统一使用 `python .tmp/verify_v51.py` 校验**。
+- **工具链**：OpenJDK `21.0.12.1 LTS` / Maven `3.9.9` / `uv 0.13.7`（锁 Python `3.12.13`）/ Node `v24.12.0` + `pnpm 10.33.2` / Docker `29.6.2` / `pandoc` / `markitdown` / `pwsh`；Mermaid 渲染校验可用 `npx -y @mermaid-js/mermaid-cli@11.4.2`。
+- **调研底稿与校验脚本**：`00-roadmap/research/00~05-*.md`、`_research-log.md`（S1–S22）、`_v51-target-stats.json`；可版本化校验脚本已落盘至 `00-roadmap/scripts/verify_v51.py`（`.tmp/` 中旧 v4 脚本已退役）。
+- **引用数据口径提醒**：目标工程岗按采集方向加词表筛选并剔除 48 条算法/研究岗（Java 采集方向命中严格 AI `n=278`，其中 `177` 条命中 Java 词表；AI 应用采集方向 `n=82`，其中 `65` 条命中严格 AI 词表）；低代码/工作流编排词合计 `13.7%/12.2%`（Dify 单项 `10.8%/7.3%`）；S7 Text2SQL `<40%` 须注明为 Shopee 初版内部评测。
 
 ---
 
 ## 4. 任务进度看板
 
-- [x] **Step 0**：仓库初始化、本机环境探测、编写跨 Harness 总计划（`PLAN.md`）与协作规范（`AGENTS.md`）
-- [x] **Step 1（Task 1.0–1.5 + 独立审阅修订）**：一手 JD 解析、目标岗条件概率复算、64 场景宽池、45/47 外部断言核对
-- **Step 1 复核（2026-12-07）**：交付件齐全，冻结范围逐项核对通过。按 `PLAN.md` 验收仍有保留，主要是 JD 样本过滤、目标岗复算口径、历史证据与部分场景的教学落点。详见交接日志。
-- [x] **⛔ Gate 1（2026-12-07 正式勾选冻结 v5.1）**：表 1（11 个核心母型场景 A1/A2/A4/B1/B3/C1/D1/I1/K1/L1/N4）、表 1.2（3 条 AI 主线）、表 2（技术栈基线）、表 3（M0–M16 共 20 整讲）、表 4（D1–D10 共 10 微 Demo）与轻量网页文档站格式全部勾选冻结
-- [ ] **Task 2.1（下一棒第一顺位）**：搭建共享微 Demo 底座（`demos/infra/` Docker Compose + `demos/java-micro-demos/pom.xml` + `demos/python-micro-demos/pyproject.toml` 锁定 Python 3.12 + `demos/.env.example`）并本机验证
-- [ ] **Task 2.2**：交付 1 个 P0 模块端到端样板（建议选 **`M4` 库存扣减防超卖 + `D2` 微 Demo** 或 **`M8/M9` Spring AI+Memory+SSE + `D6` 微 Demo**，含讲义 + 架构/流转图解 + 可启动演示页）
-- [ ] **⛔ Gate 2**：用户审阅样板讲义、图解清晰度与微 Demo 演示效果后定调
-- [ ] **Step 3**：分批成对交付剩余模块（讲义 + 图解 + 微 Demo D1–D10）
-- [ ] **Step 4**：编排 4 周 20 讲授课总表 + 面试防穿帮总包（`04-interview-prep/`）+ 轻量网页文档站构建脚本
+- [x] **Step 0**：仓库初始化、环境探测、跨 Harness 计划与协作规范
+- [x] **Step 1 & ⛔ Gate 1（2026-12-07 冻结 v5.1，两轮交叉复审通过）**：11 母型 / 20 整讲（`M0–M16`）/ 10 微 Demo（`D1–D10`）/ 轻量网页文档站
+- [x] **Step 2 & ⛔ Gate 2（2026-12-07 通过）**：共享底座（`demos/infra/` + Java/Python 父工程）+ P0 样板（`M4` 讲义 + `D2` 微 Demo 含同屏注释代码与 `dbWrites` 100 vs 10 对比），全部实测通过
+- [ ] **Step 3 · Batch A（下一棒第一顺位）**：`M1` 工程底座 + `M2` 鉴权/行级权限/留痕 + `M3` 状态机 + **`D1`**（`d01-approval-acl`：审批状态机 + 越权 403 + 操作留痕）→ **⛔ Gate 3A**
+- [ ] **Step 3 · Batch B**：`M5` 幂等/MQ 重投幂等/`K1` T+1 对账 + **`D3`**（`d03-idempotency-mq`）+ `M6` Redis 缓存双写一致性 + **`D4`**（`d04-redis-consistency`）+ `M7` SQL 深分页与异步导出 + **`D5`**（`d05-deep-paging-export`）→ **⛔ Gate 3B**
+- [ ] **Step 3 · Batch C**：`M8` AI 接入与 `N4` 结构化校验 + `M9` 会话记忆与 SSE + **`D6`**（`d06-spring-ai-sse-mem`）+ `M10`/`M11` 企业 RAG 上下篇 + **`D7`**（`d07-rag-citation-acl`）+ **`D8`**（`d08_hybrid_eval`）→ **⛔ Gate 3C**
+- [ ] **Step 3 · Batch D**：`M12` Tool/MCP + **`D9`**（`d09-tool-mcp-query`）+ `M13` Agent 编排与 Python 轻旁路 + **`D10`**（`d10_langgraph_agent`）+ `M14` 评测可观测 + `M0` 岗位总览（写前补 2021–2023 对照与长尾项）+ `M15` 部署排错 + `M16` 面试防穿帮总包（写前补面经原帖）→ **⛔ Gate 3D**
+- [ ] **Step 4**：4 周 20 讲授课总表（`00-roadmap/teaching-schedule-4weeks.md`）+ 轻量网页文档站构建脚本（原生渲染全部 Mermaid 图解）
 
 ---
 
-## 5. 下一棒立刻要做什么（直接领任务）
+## 5. 下一棒立刻要做什么（Step 3 · Batch A）
 
-- **第一顺位认领**：**Step 2 / Task 2.1（搭建共享微 Demo 底座）**，如上下文与额度充足可一并完成 **Task 2.2（交付第 1 个 P0 模块样板）** 并停在 **Gate 2**。
-- **Step 1 复核遗留收口状态**：
-  - ✅ 已修复并落盘：目标工程岗筛选式与分子分母（剔除 48 条算法/研究岗，`n=278/82`）、`zl-01-java` 实测 `75.6%`、宽口径关键词代理去重命中率（`31.8% → 49.1%`，不称覆盖率）、v5.1 专用校验脚本（`.tmp/verify_v51.py`，替代退役的 v4 旧脚本），以及在 `00-selection-menu.md` 表 3 显式明确 `K1` T+1 差异对账（落 `M5`）与 `N4` 字段校验/人工复核（落 `M8`）。
-  - ⏳ 留待 Step 3 写具体讲义前顺手补齐：Task 1.3 少量长尾小项核查（写 `M0` 前）与 Task 1.4 少数面经出处补链（写 `M16` 前），不阻断 Step 2。
-- **Task 2.1 必须落地并实测验证的产物**：
-  1. `demos/infra/docker-compose.yml`（MySQL 8 + Redis 7 + RabbitMQ + PostgreSQL/pgvector，含健康检查、初始化脚本挂点、避免冲突端口）及 `demos/infra/README.md`；
-  2. `demos/java-micro-demos/pom.xml`（Maven 父工程：JDK 21 + Spring Boot 3.x + Spring AI 1.0.x BOM + MyBatis-Plus + Redisson 等公共依赖管理）；
-  3. `demos/python-micro-demos/pyproject.toml`（`uv` 锁定 `requires-python = ">=3.12,<3.13"`，含 FastAPI / LangGraph / OpenAI / rank-bm25 等依赖）与 `.python-version` (`3.12`)；
-  4. `demos/.env.example`（OpenAI 兼容协议与中间件本地默认配置占位，零明文密钥）。
-- **验证要求**：实测 `docker compose config`（Docker daemon 运行中则验证拉起）、`mvn -f demos/java-micro-demos/pom.xml validate`、`uv --directory demos/python-micro-demos sync`，将实测输出写入交接日志。
+- **认领范围**：`01-java-backend/M1-engineering-foundation.md`、`M2-auth-data-permission.md`、`M3-state-machine-workflow.md` + `demos/java-micro-demos/d01-approval-acl/`（端口建议 `18081`，挂入父 `pom.xml` `<modules>`）。
+- **样板对齐**：严格对照已过 Gate 2 的 [`01-java-backend/M4-inventory-concurrency.md`](./01-java-backend/M4-inventory-concurrency.md) 与 [`demos/java-micro-demos/d02-inventory-oversell/`](./demos/java-micro-demos/d02-inventory-oversell/) 风格——每篇讲义必填 §0 白话小抄、Mermaid 图解经 `mmdc` 验证零报错、`D1` 演示页标配同屏关键代码面板（带逐行白话中文注释与真实行号），实测编译、启动、跑通「审批流转 + 越权 403 + 审计留痕」全接口后更新本文件停在 **Gate 3A**。
 
 ---
 
@@ -65,9 +55,7 @@
 
 | 日期 | 完成内容 | 关键产物 | 验证状态 | 遗留/注意事项 |
 | --- | --- | --- | --- | --- |
-| 2026-12-06 | Step 0 初始化、环境探测、跨 Harness 计划与规范 | `PLAN.md`、`HANDOFF.md`、`AGENTS.md`、`templates/module-template.md` | 工具链实测通过 | — |
-| 2026-12-06 | 一手 JD 原始数据落盘（129 文件）与隐私隔离 | `00-roadmap/raw-jds/README.md`、`.gitignore` | `git status -uall` 验证仅追踪 README | 原始 JSON 不入库、不直读上下文 |
-| 2026-12-06 | Step 1 全量调研与 v2–v4.2 补证核对（Task 1.0–1.5） | `00-roadmap/research/00~05-*.md`、`_research-log.md`、`00-selection-menu.md`、`00-task1-deliverable.md`、`00-gate1-card.md` | 5 个自检脚本实测全 `EXIT=0`；外部 45/47 对上 | — |
-| 2026-12-07 | Step 1 独立审阅 + Gate 1 正式勾选冻结（表 1 含 6 主场景、表 1.2/2/3/4 与速览卡全对齐，归档旧 v4.1 交付单） | `00-roadmap/00-selection-menu.md`、`00-roadmap/00-gate1-card.md`、`HANDOFF.md`、`AGENTS.md`、各目录 `README.md` | 脚本实测各表 `[x]` 与冻结口径 100% 一致 | 正式放行进入 **Step 2 / Task 2.1** |
-| 2026-12-07 | Step 1 独立复核 v5.1（ChatGPT 复核 comment） | `HANDOFF.md` | 核出 `1708/2260=75.6%`、48 条算法岗、去重代理命中与旧 v4 脚本退役 | 保留冻结范围，提出口径对齐与 `K1`/`N4` 落点要求 |
-| 2026-12-07 | 按复核意见完成 v5.1 口径对齐与校验脚本闭环 | `.tmp/verify_v51.py`、`00-roadmap/research/_v51-target-stats.json`、`00-roadmap/00-selection-menu.md`、`HANDOFF.md` | `python .tmp/verify_v51.py` `EXIT=0`：剔除 48 条算法岗重算 Java+AI `n=278` / AIApp `n=82`；v5.1 11 母型/20 讲/10 Demo 双向校验全 PASS | 仅剩 `M0`/`M16` 写前长尾出处补链，**完全就绪进入 Step 2 / Task 2.1** |
+| 2026-12-07 | Gate 1 v5.1 口径对齐与独立再审通过 | `00-roadmap/00-selection-menu.md`、`_v51-target-stats.json`、`00-roadmap/scripts/verify_v51.py` | 两次交叉复算完全吻合（`2212 / 278 / 82`、`31.8% → 49.1%`），`verify_v51.py` `EXIT=0` | 长尾历史对照/面经原帖留待写 `M0`/`M16` 时补链 |
+| 2026-12-07 | Step 2（Task 2.1 + 2.2）底座与 M4/D2 样板初版交付 | `demos/infra/**`、`demos/java-micro-demos/pom.xml`、`demos/python-micro-demos/**`、`M4-*.md`、`d02-inventory-oversell/**` | `compose config`=0、`mvn validate/compile`=0、`uv sync`=0（Py 3.12.13）、`mmdc` 4 图全 0 错 | — |
+| 2026-12-07 | Gate 2 独立审阅修补 + 页面同屏注释代码 & `dbWrites` 升级 | `d02`（`InventoryService`/`LoadRunner`/`DemoController`/`index.html`/`pom.xml`）、`01-init.sql`、`M4-*.md`、`00-roadmap/glossary.md`、`PLAN.md`、`AGENTS.md` | 停旧 18082 进程；`mvn package`=0；浏览器实测 ①/②/③ 全绿（DB 写 `100/100/10`、`POST /api/reset` 准确回 `10`、注释与差异表渲染无错） | — |
+| 2026-12-07 | **Gate 2 正式通过 & 措辞/脚本尾项收口** | `00-roadmap/scripts/verify_v51.py`、`00-selection-menu.md`、`01-java-backend/README.md`、`demos/README.md`、`README.md`、`HANDOFF.md` | `python 00-roadmap/scripts/verify_v51.py` `EXIT=0`；已提交 Step 2 + Gate 2 里程碑 commit | **放行进入 Step 3 · Batch A（`M1–M3 + D1`）** |

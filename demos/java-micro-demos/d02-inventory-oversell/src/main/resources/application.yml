@@ -1,0 +1,44 @@
+server:
+  port: 18082
+
+spring:
+  application:
+    name: d02-inventory-oversell
+
+  # 演示用内嵌 H2（MySQL 兼容模式）：不需要先把 MySQL 拉起来就能看到「超卖 vs 不超卖」
+  # 换成 demos/infra 的真 MySQL（已预置 mysql-connector-j 驱动），替换下面 datasource 四项即可：
+  #   url: jdbc:mysql://127.0.0.1:3307/demo_inventory?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai
+  #   driver-class-name: com.mysql.cj.jdbc.Driver
+  #   username: demo
+  #   password: ${MYSQL_PASSWORD:demo123456}
+  datasource:
+    url: jdbc:h2:mem:inventory;MODE=MySQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+    hikari:
+      maximum-pool-size: 200
+
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:schema.sql
+
+  # Redis 预扣模式需要 demos/infra 的 Redis（默认 6380）
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6380}
+      timeout: 800ms
+      connect-timeout: 500ms
+
+logging:
+  level:
+    root: INFO
+    com.example.inventory: INFO
+  pattern:
+    console: "%d{HH:mm:ss.SSS} %-5level %-40.40logger{39} : %msg%n"
+
+demo:
+  sku-id: 1
+  sku-name: "SKU-1001 无线耳机"
