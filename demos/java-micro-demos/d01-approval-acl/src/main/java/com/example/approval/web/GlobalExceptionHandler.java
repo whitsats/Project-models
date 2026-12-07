@@ -5,7 +5,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -53,5 +56,22 @@ public class GlobalExceptionHandler {
         // 用错方法（GET 调 POST 接口）是 405，不是服务端故障
         log.warn("[{}] 方法不允许：{}", TraceIdHolder.current(), e.getMethod());
         return ResponseEntity.status(405).body(ApiResult.fail(405, "METHOD_NOT_ALLOWED", "请求方法不允许：" + e.getMethod()));
+    }
+
+    @ExceptionHandler({MethodArgumentTypeMismatchException.class, MissingServletRequestParameterException.class})
+    public ResponseEntity<ApiResult<Void>> onBadParam(Exception e) {
+        // 路径参数或查询参数类型不匹配/缺失（如 limit=abc、id=abc）是调用方问题，返 400 不返 500
+        String param = e instanceof MethodArgumentTypeMismatchException m ? m.getName()
+                : ((MissingServletRequestParameterException) e).getParameterName();
+        log.warn("[{}] 请求参数非法：{} - {}", TraceIdHolder.current(), param, e.getMessage());
+        return ResponseEntity.badRequest().body(ApiResult.fail(400, "BAD_PARAM", "请求参数格式不正确：" + param));
+    }
+
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    public ResponseEntity<ApiResult<Void>> onUnsupportedMediaType(HttpMediaTypeNotSupportedException e) {
+        // 缺少或传错 Content-Type（如未传 application/json）是调用方问题，返 415 不返 500
+        log.warn("[{}] 不支持的媒体类型：{}", TraceIdHolder.current(), e.getContentType());
+        return ResponseEntity.status(415)
+                .body(ApiResult.fail(415, "UNSUPPORTED_MEDIA_TYPE", "请使用 Content-Type: application/json 并传入请求体"));
     }
 }

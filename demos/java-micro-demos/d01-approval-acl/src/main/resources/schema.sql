@@ -1,10 +1,6 @@
--- 演示用最小三表（H2 MySQL 兼容模式与 demos/infra 的真 MySQL 均可直接执行）
-DROP TABLE IF EXISTS audit_log;
-DROP TABLE IF EXISTS ticket;
-DROP TABLE IF EXISTS app_user;
-
+-- 演示用最小三表（非破坏性建表：不使用 DROP TABLE，避免切到外接 MySQL 时误删已有表）
 -- 账号表：role 决定「能做什么动作」，dept_id 决定「能看哪些行」——两件事别混成一个字段
-CREATE TABLE app_user (
+CREATE TABLE IF NOT EXISTS app_user (
   id      BIGINT      NOT NULL PRIMARY KEY,
   name    VARCHAR(32) NOT NULL,
   role    VARCHAR(16) NOT NULL,   -- EMPLOYEE / MANAGER / FINANCE
@@ -12,7 +8,7 @@ CREATE TABLE app_user (
 );
 
 -- 业务表：status 是状态机字段，version 用于「旧状态写进 WHERE」的条件更新兜底
-CREATE TABLE ticket (
+CREATE TABLE IF NOT EXISTS ticket (
   id       BIGINT      NOT NULL PRIMARY KEY,
   code     VARCHAR(32) NOT NULL,
   title    VARCHAR(64) NOT NULL,
@@ -24,7 +20,7 @@ CREATE TABLE ticket (
 );
 
 -- 审计表：只增不改（append-only），denied 的越权尝试同样要落一条
-CREATE TABLE audit_log (
+CREATE TABLE IF NOT EXISTS audit_log (
   id         BIGINT       NOT NULL AUTO_INCREMENT PRIMARY KEY,
   trace_id   VARCHAR(32)  NOT NULL,  -- 和后台日志同一个号，用于「报错截图 → 日志」对号入座
   user_id    BIGINT       NOT NULL,

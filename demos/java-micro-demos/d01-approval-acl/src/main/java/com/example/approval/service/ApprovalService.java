@@ -113,7 +113,8 @@ public class ApprovalService {
             throw new BizException(409, "STATE_CHANGED", "这张单据刚被别人处理过，请刷新后重试");
         }
         String reason = request.reason() == null || request.reason().isBlank() ? "（未填写意见）" : request.reason();
-        recordAudit(operator, event, id, "SUCCESS",
+        // 成功留痕与业务 UPDATE 同事务提交：若提交失败整体回滚，绝不留下「假成功」幽灵审计
+        auditService.recordInCurrentTx(operator.id(), operator.name(), event, id, "SUCCESS",
                 stateMachine.text(ticket.status()) + " → " + stateMachine.text(to) + "；审批意见：" + reason);
         log.info("审批完成 ticket={} {} -> {} 操作人={}", id, ticket.status(), to, operator.name());
         return list(operator).stream().filter(v -> v.id() == id).findFirst().orElseThrow();
@@ -183,9 +184,8 @@ public class ApprovalService {
         return countTickets();
     }
 
-    /** 留痕写入：被拒绝的操作也要留——「谁试图越权」比「谁成功」更有排查价值 */
+    /** 拒绝留痕写入：独立事务（REQUIRES_NEW）提交，主事务抛 403/409 回滚后越权证据不丢失 */
     public void recordAudit(UserAccount operator, String action, long targetId, String result, String detail) {
-        // 交给 AuditService（REQUIRES_NEW 独立事务）：业务事务回滚了，这条证据也不能跟着丢
         auditService.record(operator.id(), operator.name(), action, targetId, result, detail);
     }
 

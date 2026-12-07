@@ -140,11 +140,11 @@ sequenceDiagram
     S->>S: 三层权限 + 状态机判断
     alt 校验通过
         S->>D: UPDATE ... WHERE id = ? AND status = 旧状态
-        S->>D: INSERT audit_log（独立事务）
+        S->>D: INSERT audit_log（SUCCESS，随主事务同提交）
         S-->>C: 返回 TicketVO
         C-->>U: 200 + ApiResult{code:0, bizCode:OK}
     else 越权 / 非法流转
-        S->>D: INSERT audit_log（DENIED，独立事务，不能被回滚）
+        S->>D: INSERT audit_log（DENIED，REQUIRES_NEW 独立事务）
         S-->>H: throw BizException(403/409, bizCode)
         H-->>U: 403/409 + ApiResult{code, bizCode, message, traceId}
     end
@@ -182,7 +182,7 @@ sequenceDiagram
 ### 关键代码/配置片段（仅作落地锚点，不讲语法细节）
 
 ```java
-// ① 文件：demos/java-micro-demos/d01-approval-acl/src/main/java/com/example/approval/web/ApprovalController.java · L55–L60
+// ① 文件：demos/java-micro-demos/d01-approval-acl/src/main/java/com/example/approval/web/ApprovalController.java · L56–L61
 // Controller 的全部职责：取参数 → 认证出「人」→ 交给 service，业务判断一行都没有
 @GetMapping("/tickets")
 public ApiResult<List<TicketVO>> tickets(@RequestHeader(value = "X-User-Id", required = false) String userId) {
@@ -195,7 +195,7 @@ public ApiResult<List<TicketVO>> tickets(@RequestHeader(value = "X-User-Id", req
 public record TicketVO(long id, String code, String title, String ownerName, String deptName,
                        int amount, String status, String statusText, boolean canApprove) {}
 
-// ③ 文件：.../web/GlobalExceptionHandler.java · L22–L42（另有 L44–L49 把静态资源缺失映射为 404、L51–L56 把错用方法映射为 405）
+// ③ 文件：.../web/GlobalExceptionHandler.java · L25–L45（另有 L47–L52 映射 404、L54–L59 映射 405、L61–L68 映射参数错误 400、L70–L76 映射媒体类型错误 415）
 // 统一出口：业务异常按自己的状态码走（warn），未知异常一律 500 + 全栈（error）
 @ExceptionHandler(BizException.class)
 public ResponseEntity<ApiResult<Void>> onBiz(BizException e) {
@@ -245,9 +245,9 @@ try {
    - **根因逻辑**：Entity 直返会把 `owner_id`、`version`、内部备注带给前端（越权信息泄露），而且数据库一改字段接口就崩；`@Transactional` 加在 Controller 上则会让事务覆盖「参数解析」等不该管的范围。
    - **标准兜底方案**：出口统一走 VO（本 Demo 的 `TicketVO` 就是这么做的）；事务注解只加在 Service 的**写方法**上。
 
-4. **审计留痕跟着业务事务一起回滚（本 Demo 实测踩到的坑）**
-   - **根因逻辑**：`approve()` 标注了 `@Transactional`，越权时抛 403 → 事务回滚 → 同事务里刚写的「谁试图越权」也一起没了。
-   - **标准兜底方案**：留痕走**独立事务**（`Propagation.REQUIRES_NEW`，见 `AuditService` L26）。这是「日志/审计不能依赖业务成败」的通用原则，`M2` 会再讲一遍。
+4. **审计留痕的事务边界放错（成功与拒绝必须区分）**
+   - **根因逻辑**：`approve()` 标注了 `@Transactional`——若**拒绝留痕（DENIED）**与业务同事务，抛 403 回滚时会把越权证据一起冲掉；反过来，若**成功留痕（SUCCESS）**也走独立事务，一旦主事务提交失败回滚，就会留下「业务未改但审计写成功」的假成功幽灵记录。
+   - **标准兜底方案**：**拒绝留痕走独立事务**（`Propagation.REQUIRES_NEW`，见 `AuditService` L27）；**成功留痕随业务主事务同提交**（`AuditService` L33），保证业务与成功证据同成同败，`M2` 会再展开。
 
 ---
 
@@ -283,6 +283,8 @@ try {
   | 正常审批 | 主管审 #1 | `200` + `bizCode=OK` + `statusText=已通过`，日志含同号「收到审批请求 / 审批完成」 |
   | 越权（功能权限） | 员工审 #1 | `403` + `bizCode=ROLE_DENIED` + `越权拦截：普通员工没有审批权限` |
   | 越权（数据范围） | 主管审跨部门 #3 | `403` + `bizCode=SCOPE_DENIED` + `该单据不在你的数据范围内` |
+  | 空请求体审批 | `POST /api/tickets/1/approve`（无 body） | `400` + `bizCode=BAD_DECISION` + 要求显式传入 `decision`（不隐式同意） |
+  | 参数类型错 | `GET /api/audit?limit=abc` | `400` + `bizCode=BAD_PARAM` + `请求参数格式不正确：limit`（**不是 500**） |
   | 请求体坏掉 | `-d '{bad json'` | `400` + `bizCode=BAD_JSON` + `请求体格式不正确（JSON 解析失败）`（**不是 500**） |
   | 链路号 | 任意请求响应头 | `X-Trace-Id: tr-xxxxxxxx`，与响应体 `traceId` 一致 |
 
@@ -297,7 +299,7 @@ try {
 - **基础稳妥版**：
   「负责后端接口规范与工程骨架：按 Controller / Service / Repository 分层，入参用 DTO、出参用 VO、数据库实体不外泄；统一异常出口返回一致的状态码与业务码，并接入基于 MDC 的 traceId，让日志可按请求串起来。」
 - **进阶表达版**：
-  「项目初期接口各自 try-catch、实体直返，联调与排障成本很高。我推动了统一约定：全局异常处理器 + 统一响应壳（code/bizCode/message/data/traceId）、Entity→VO 转换隔离内部字段、Filter 注入 traceId 并回写响应头；顺带发现审计留痕会被业务事务回滚，改成独立事务（REQUIRES_NEW）后，越权操作也能稳定留证。」
+  「项目初期接口各自 try-catch、实体直返，联调与排障成本很高。我推动了统一约定：全局异常处理器 + 统一响应壳（code/bizCode/message/data/traceId）、Entity→VO 转换隔离内部字段、Filter 注入 traceId 并回写响应头；顺带理清了审计事务边界——拒绝留痕走独立事务（REQUIRES_NEW）防回滚丢证据，成功留痕随业务同事务提交防假成功。」
   > 注意：不要说「设计了微服务网关」「做了全链路追踪平台」，那是另一回事。
 
 ### 7.2 1~2 分钟面试口述提纲
@@ -307,7 +309,7 @@ try {
 「我负责的是后端的工程骨架。最早的写法是 Controller 里直接写 SQL 和业务判断，实体类直接返回给前端，异常各写各的 try-catch——结果就是改一个字段要动好几个接口，出错时前端只看到 500，客服也说不清问题。
 后来我按三层做了拆分：Controller 只接参数和认证，Service 放业务判断和事务，Repository 只管 SQL；入参用 DTO，出参用 VO，数据库实体不出 Service 层，这样内部字段不会泄露，改表也不影响接口契约。
 异常统一交给 `@RestControllerAdvice`，业务异常带 HTTP 状态码和业务码，返回同一个壳 `code/bizCode/message/data/traceId`。日志这边用 Filter 给每个请求发一个 traceId 放进 MDC，同时回写响应头，所以用户报错截图里的号能直接在日志和审计表里搜到。
-踩过的一个坑是越权时的审计记录会跟着业务事务回滚，后来把留痕改成独立事务才稳定。」
+踩过的一个坑是审计事务边界：越权拒绝时的审计如果和业务同事务，抛 403 回滚后证据会一起消失，所以拒绝留痕改成 REQUIRES_NEW 独立事务；而成功留痕仍与业务同事务提交，避免业务回滚却留下假成功记录。」
 
 ### 7.3 高频追问与体面收口（3~5 题）
 

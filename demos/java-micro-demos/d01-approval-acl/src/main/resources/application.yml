@@ -1,16 +1,23 @@
 server:
+  # 课堂演示实例默认仅绑定本机，避免局域网他人直连模拟登录头或触发重置
+  address: 127.0.0.1
   port: 18081
+
+demo:
+  # 仅对 H2 内存库默认启动灌数；切外接 MySQL 时程序会自动跳过启动清表，防止误清业务库
+  seed-on-startup: true
 
 spring:
   application:
     name: d01-approval-acl
 
   # 演示用内嵌 H2（MySQL 兼容模式）：不用先拉中间件就能看到「状态机 + 三层权限 + 审计留痕」
-  # 换成 demos/infra 的真 MySQL（已预置 mysql-connector-j 驱动），替换下面 datasource 四项即可：
-  #   url: jdbc:mysql://127.0.0.1:3307/demo_order?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai
+  # 换成 demos/infra 的真 MySQL（已预置 mysql-connector-j 驱动）请使用独立库 demo_approval（切勿共用 demo_order）：
+  #   url: jdbc:mysql://127.0.0.1:3307/demo_approval?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai
   #   driver-class-name: com.mysql.cj.jdbc.Driver
   #   username: demo
   #   password: ${MYSQL_PASSWORD:demo123456}
+  # 首次建表后建议把下方 spring.sql.init.mode 改为 never；外接库启动不会自动清表，如需初始化数据请手工调 POST /api/reset
   datasource:
     url: jdbc:h2:mem:approval;MODE=MySQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
     driver-class-name: org.h2.Driver

@@ -4,6 +4,7 @@
 -- =============================================================================
 CREATE DATABASE IF NOT EXISTS `demo` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 CREATE DATABASE IF NOT EXISTS `demo_order` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+CREATE DATABASE IF NOT EXISTS `demo_approval` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 CREATE DATABASE IF NOT EXISTS `demo_inventory` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 
 -- D2《库存扣减防超卖》最小表结构（与讲义 M4 完全对应）
@@ -23,5 +24,6 @@ ON DUPLICATE KEY UPDATE `name` = VALUES(`name`);
 
 -- 显式授权业务账号 demo 访问跨库（MySQL 官方镜像默认仅授权 MYSQL_DATABASE=demo）
 GRANT ALL PRIVILEGES ON `demo_order`.* TO 'demo'@'%';
+GRANT ALL PRIVILEGES ON `demo_approval`.* TO 'demo'@'%';
 GRANT ALL PRIVILEGES ON `demo_inventory`.* TO 'demo'@'%';
 FLUSH PRIVILEGES;

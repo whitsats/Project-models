@@ -50,7 +50,8 @@
     .scope-card .cnt b { font-size: 15px; }
     .scope-card .ids { color: var(--muted); font-size: 11.5px; margin-top: 4px; }
 
-    table.grid { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }
+    table.grid { width: 100%; min-width: 680px; border-collapse: collapse; font-size: 12.5px; }
     table.grid th, table.grid td { border: 1px solid var(--line); padding: 7px 9px; text-align: left; }
     table.grid th { background: #16233a; color: #cbd5e1; font-weight: 600; }
     table.grid td.num { text-align: right; font-family: Consolas, monospace; }
@@ -83,6 +84,7 @@
     .machine-side { margin-top: 10px; color: var(--muted); font-size: 11.5px; line-height: 1.6; }
 
     .split { display: grid; grid-template-columns: 1.2fr 1fr; gap: 14px; }
+    .split > .panel { min-width: 0; }
     @media (max-width: 980px) { .split { grid-template-columns: 1fr; } }
 
     .code-tabs { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
@@ -161,23 +163,25 @@
       <h3>③ 单据列表（随身份实时变化）</h3>
       <small id="list-meta">—</small>
     </div>
-    <table class="grid">
-      <thead>
-      <tr>
-        <th style="width:52px">ID</th>
-        <th style="width:120px">单号</th>
-        <th>标题</th>
-        <th style="width:88px">提交人</th>
-        <th style="width:78px">部门</th>
-        <th style="width:82px">金额</th>
-        <th style="width:82px">状态</th>
-        <th style="width:132px">操作</th>
-      </tr>
-      </thead>
-      <tbody id="ticket-body">
-      <tr><td colspan="8" class="empty">加载中…</td></tr>
-      </tbody>
-    </table>
+    <div class="table-wrap">
+      <table class="grid">
+        <thead>
+        <tr>
+          <th style="width:52px">ID</th>
+          <th style="width:120px">单号</th>
+          <th>标题</th>
+          <th style="width:88px">提交人</th>
+          <th style="width:78px">部门</th>
+          <th style="width:82px">金额</th>
+          <th style="width:82px">状态</th>
+          <th style="width:132px">操作</th>
+        </tr>
+        </thead>
+        <tbody id="ticket-body">
+        <tr><td colspan="8" class="empty">加载中…</td></tr>
+        </tbody>
+      </table>
+    </div>
     <div class="try-box">
       越权演练：以当前身份尝试审批单据 ID
       <input id="probe-id" type="number" value="3" min="1" max="4"/>
@@ -238,15 +242,15 @@
 
   const CODE = {
     layered: {
-      file: 'web/ApprovalController.java · L55–L60',
+      file: 'web/ApprovalController.java · L56–L61',
       note: '分层的价值就在这 6 行：Controller 只做「接参数 → 认证出人 → 交给 service」，业务判断一行都不写。实体（Entity）不进 Controller，返回给前端的永远是 VO，所以 owner_id、version 这类内部字段根本出不去。',
       lines: [
-        { n: 55, t: '    /** 单据列表：① 认证在这里做，②③ 两层校验由 service 决定「看得到哪些行」 */', c: '// 读接口和写接口走同一套分层，不要只给写接口分层' },
-        { n: 56, t: '    @GetMapping("/tickets")', c: '// 路由声明：只负责把 HTTP 接到方法上，不做业务' },
-        { n: 57, t: '    public ApiResult<List<TicketVO>> tickets(@RequestHeader(value = "X-User-Id", required = false) String userId) {', c: '// 返回 VO 而不是 Entity：字段边界就是安全边界', hl: 'ok' },
-        { n: 58, t: '        UserAccount user = permission.authenticate(userId);', c: '// ① 认证：认不出人 → 401，后面两层根本走不到', hl: 'ok' },
-        { n: 59, t: '        return ApiResult.ok(approval.list(user));', c: '// ②③ 交给 service：SQL 过滤、状态机、留痕都在这一层背后', hl: 'ok' },
-        { n: 60, t: '    }' }
+        { n: 56, t: '    /** 单据列表：① 认证在这里做，②③ 两层校验由 service 决定「看得到哪些行」 */', c: '// 读接口和写接口走同一套分层，不要只给写接口分层' },
+        { n: 57, t: '    @GetMapping("/tickets")', c: '// 路由声明：只负责把 HTTP 接到方法上，不做业务' },
+        { n: 58, t: '    public ApiResult<List<TicketVO>> tickets(@RequestHeader(value = "X-User-Id", required = false) String userId) {', c: '// 返回 VO 而不是 Entity：字段边界就是安全边界', hl: 'ok' },
+        { n: 59, t: '        UserAccount user = permission.authenticate(userId);', c: '// ① 认证：认不出人 → 401，后面两层根本走不到', hl: 'ok' },
+        { n: 60, t: '        return ApiResult.ok(approval.list(user));', c: '// ②③ 交给 service：SQL 过滤、状态机、留痕都在这一层背后', hl: 'ok' },
+        { n: 61, t: '    }' }
       ]
     },
     rbac: {
@@ -290,7 +294,7 @@
       lines: [
         { n: 19, t: '    /** 一行 = 一条合法流转：走哪个事件、从哪个状态、到哪个状态 */', c: '// 业务规则写成数据，而不是写成 if/else 散落在各处' },
         { n: 20, t: '    public record Transition(String event, String from, String to) {', c: '// 一条流转 = 事件 + 起点 + 终点' },
-        { n: 23, t: '    private static final List<Transition> TABLE = List.of(', c: '// 加一条「待审 → 撤回」只改这张表，approve() 一行都不用动', hl: 'ok' },
+        { n: 23, t: '    private static final List<Transition> TABLE = List.of(', c: '// 调整现有动作的合法流转只改这张表；新增独立动作（如撤回）仍需补入口与权限点', hl: 'ok' },
         { n: 24, t: '            new Transition("APPROVE", PENDING, APPROVED),', c: '// 待审批 --通过--> 已通过', hl: 'ok' },
         { n: 25, t: '            new Transition("REJECT", PENDING, REJECTED)', c: '// 待审批 --驳回(REJECT)--> 已驳回（注意：已通过/已驳回没有出边 = 终态）', hl: 'ok' },
         { divider: 'service/TicketStateMachine.java · L31–L35 · 查表判断' },
@@ -302,11 +306,11 @@
       ]
     },
     guard: {
-      file: 'service/ApprovalService.java · L91–L117',
-      note: '同一个方法里四道关卡依次收口：RBAC（L91）→ 行级（L97）→ 状态机（L102，按 APPROVE/REJECT 事件查表）→ 条件更新兜底（L109）。前两道被拦 → 403，第三道 → 409，第四道是并发下「两个人同时点通过」的最后一关。',
+      file: 'service/ApprovalService.java · L91–L118',
+      note: '同一个方法里四道关卡依次收口：RBAC（L91）→ 行级（L97）→ 状态机（L102）→ 条件更新兜底（L109）。注意审计的两种提交方式：被拒（DENIED）走 REQUIRES_NEW 独立提交，防主事务回滚丢证据；成功（SUCCESS，L117）随主事务同提交，防提交失败留下假成功审计。',
       lines: [
         { n: 91, t: '        if (!permission.hasFunction(operator, "ticket:approve")) {', c: '// 关卡②RBAC：角色没有审批功能权限（员工点审批走到这）', hl: 'bad' },
-        { n: 92, t: '            recordAudit(operator, event, id, "DENIED",', c: '// 先留痕再抛异常：被拒绝的尝试同样要能查到' },
+        { n: 92, t: '            recordAudit(operator, event, id, "DENIED",', c: '// 拒绝留痕走 REQUIRES_NEW 独立事务：主事务抛异常回滚也不丢证据' },
         { n: 94, t: '            throw new BizException(403, "ROLE_DENIED", "越权拦截：普通员工没有审批权限，仅主管 / 财务可审批");', c: '// 403 ROLE_DENIED → 由全局异常处理器统一翻译', hl: 'bad' },
         { n: 97, t: '        if (!permission.canTouch(operator, ticket)) {', c: '// 关卡③行级：有审批权限，但这张单不在你的数据范围里', hl: 'bad' },
         { n: 99, t: '            throw new BizException(403, "SCOPE_DENIED", "越权拦截：该单据不在你的数据范围内（主管只能审批本部门单据）");', c: '// 403 SCOPE_DENIED → 主管点跨部门单就是走这条', hl: 'bad' },
@@ -315,19 +319,20 @@
         { n: 110, t: '                to, id, ticket.status());', c: '// 影响行数 1 = 我抢到了；0 = 别人抢先处理了' },
         { n: 111, t: '        if (rows == 0) {', c: '// 重复提交 / 并发审批的最后一道兜底' },
         { n: 113, t: '            throw new BizException(409, "STATE_CHANGED", "这张单据刚被别人处理过，请刷新后重试");', c: '// 409：状态已被改，别让用户以为是自己操作失败' },
-        { n: 116, t: '        recordAudit(operator, event, id, "SUCCESS",', c: '// 成功也要留痕：动作记 APPROVE/REJECT + 状态前后 + 审批意见', hl: 'ok' },
-        { n: 117, t: '                stateMachine.text(ticket.status()) + " → " + stateMachine.text(to) + "；审批意见：" + reason);', c: '// 存中文文案，审计表给业务和审计同事看，不存枚举值' }
+        { n: 117, t: '        auditService.recordInCurrentTx(operator.id(), operator.name(), event, id, "SUCCESS",', c: '// 成功留痕必须随主事务同提交：业务回滚绝不能留假成功审计', hl: 'ok' },
+        { n: 118, t: '                stateMachine.text(ticket.status()) + " → " + stateMachine.text(to) + "；审批意见：" + reason);', c: '// 存中文文案，审计表给业务和审计同事看，不存枚举值' }
       ]
     },
     audit: {
-      file: 'service/AuditService.java · L26–L43 · web/TraceIdFilter.java · L29–L37',
-      note: '留痕表的固定五要素：谁（user）、何时（created_at）、对谁（target_id）、做了什么 & 结果（result + detail）、对应哪条日志（trace_id）。最关键的是 L26 的 REQUIRES_NEW：403/409 会把业务事务整个回滚，如果留痕和业务同事务，那句「谁试图越权」会跟着一起消失——本 Demo 实测就踩过这个坑。',
+      file: 'service/AuditService.java · L27–L44 · web/TraceIdFilter.java · L29–L37',
+      note: '留痕表的固定五要素：谁（user）、何时（created_at）、对谁（target_id）、做了什么 & 结果（result + detail）、对应哪条日志（trace_id）。事务边界必须一分为二：拒绝留痕（DENIED）用 L27 REQUIRES_NEW 独立提交，防 403/409 回滚把证据冲掉；成功留痕（SUCCESS）用 L33 recordInCurrentTx 随业务同提交，确保业务与成功记录原子一致。',
       lines: [
-        { n: 26, t: '    @Transactional(propagation = Propagation.REQUIRES_NEW)', c: '// 独立事务：业务回滚了，审计也必须提交，否则越权证据全丢', hl: 'ok' },
-        { n: 27, t: '    public void record(long userId, String userName, String action, long targetId, String result, String detail) {', c: '// 统一入口：所有业务留痕都从这一个方法走，字段格式不会走样' },
-        { n: 38, t: '        String traceId = Optional.ofNullable(TraceIdHolder.current()).orElse("tr-system");', c: '// 取当前请求的链路号：前端报错 → 搜这个号 → 找到这条审计', hl: 'ok' },
-        { n: 41, t: '        jdbc.update("INSERT INTO audit_log (trace_id, user_id, user_name, action, target_id, result, detail, created_at)"', c: '// 审计表只增不改（append-only），业务表怎么改都抹不掉这条' },
-        { n: 43, t: '                traceId, userId, userName, action, targetId, result, safeDetail, LocalDateTime.now());', c: '// 落库，页面每操作一次就刷新一次列表', hl: 'ok' },
+        { n: 27, t: '    @Transactional(propagation = Propagation.REQUIRES_NEW)', c: '// 拒绝留痕（DENIED）专用：主事务回滚了，越权证据仍独立提交', hl: 'ok' },
+        { n: 28, t: '    public void record(long userId, String userName, String action, long targetId, String result, String detail) {', c: '// 403 / 409 拦截前调它，确保拒绝尝试必落库' },
+        { n: 33, t: '    public void recordInCurrentTx(long userId, String userName, String action, long targetId, String result, String detail) {', c: '// 成功留痕（SUCCESS）与业务 UPDATE 同事务：同成同败，绝不留假成功', hl: 'ok' },
+        { n: 39, t: '        String traceId = Optional.ofNullable(TraceIdHolder.current()).orElse("tr-system");', c: '// 取当前请求的链路号：前端报错 → 搜这个号 → 找到这条审计', hl: 'ok' },
+        { n: 42, t: '        jdbc.update("INSERT INTO audit_log (trace_id, user_id, user_name, action, target_id, result, detail, created_at)"', c: '// 审计表只增不改（append-only），业务表怎么改都抹不掉这条' },
+        { n: 44, t: '                traceId, userId, userName, action, targetId, result, safeDetail, LocalDateTime.now());', c: '// 落库，页面每操作一次就刷新一次列表', hl: 'ok' },
         { divider: 'web/TraceIdFilter.java · L29–L37 · 链路号从哪来' },
         { n: 29, t: '        String traceId = "tr-" + UUID.randomUUID().toString().substring(0, 8);', c: '// 每个请求一个号，短到人眼能念出来（tr-3f9a1c02）' },
         { n: 30, t: '        MDC.put(TraceIdHolder.KEY, traceId);', c: '// 放进 MDC：日志格式里的 %X{traceId} 自动带上，不用每行手拼', hl: 'ok' },

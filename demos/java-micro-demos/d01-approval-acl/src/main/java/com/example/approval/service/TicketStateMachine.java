@@ -7,7 +7,7 @@ import java.util.Map;
 
 /**
  * 状态机：所有合法流转只写在一张「转移表」里，业务代码查表，不写散落的 if/else。
- * 加一条流转（例如「待审 → 撤回」）只改这张表，approve() 一行都不用动。
+ * 调整现有动作的合法流转只改这张表；新增独立动作（如「撤回」）仍需补齐对应入口与权限点。
  */
 @Component
 public class TicketStateMachine {

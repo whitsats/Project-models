@@ -3,6 +3,7 @@ package com.example.approval.web;
 import com.example.approval.domain.UserAccount;
 import com.example.approval.service.ApprovalService;
 import com.example.approval.service.PermissionService;
+import com.example.approval.support.BizException;
 import com.example.approval.web.dto.ApproveRequest;
 import com.example.approval.web.vo.AuditVO;
 import com.example.approval.web.vo.TicketVO;
@@ -59,14 +60,16 @@ public class ApprovalController {
         return ApiResult.ok(approval.list(user));
     }
 
-    /** 审批：decision 传 APPROVED / REJECTED。越权与非法流转都会返回 403 / 409 并留痕 */
+    /** 审批：必须显式传入 decision（APPROVED / REJECTED），不隐式默认通过；越权与非法流转返回 403 / 409 并留痕 */
     @PostMapping("/tickets/{id}/approve")
     public ApiResult<TicketVO> approve(@RequestHeader(value = "X-User-Id", required = false) String userId,
                                        @PathVariable long id,
                                        @RequestBody(required = false) ApproveRequest request) {
         UserAccount user = permission.authenticate(userId);
-        ApproveRequest req = request == null ? new ApproveRequest("APPROVED", "") : request;
-        return ApiResult.ok(approval.approve(id, req, user));
+        if (request == null) {
+            throw new BizException(400, "BAD_DECISION", "缺少请求体，请显式传入 decision（APPROVED 或 REJECTED）");
+        }
+        return ApiResult.ok(approval.approve(id, request, user));
     }
 
     /** 审计留痕列表：演示为方便观察对所有角色开放；生产中审计查询本身就是敏感功能权限 */

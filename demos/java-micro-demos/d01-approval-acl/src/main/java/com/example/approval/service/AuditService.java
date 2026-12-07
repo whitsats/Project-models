@@ -10,9 +10,9 @@ import java.time.LocalDateTime;
 import java.util.Optional;
 
 /**
- * 审计留痕单独一个服务，关键是 REQUIRES_NEW：
- * 业务主事务里抛了 403 / 409 会整体回滚，如果留痕和业务同事务，那条「谁试图越权」的记录会被一起回滚掉——
- * 于是最该被查到的证据消失了。所以留痕必须在自己独立的事务里提交。
+ * 审计留痕按「成功 / 拒绝」分两种事务边界：
+ * ① 拒绝留痕（DENIED）走 REQUIRES_NEW 独立提交：主事务抛 403/409 会整体回滚，不独立提交就会把越权证据滚没；
+ * ② 成功留痕（SUCCESS）与 reset 留痕随主事务同提交：业务状态与成功证据同成同败，不会留下「业务回滚但审计写成功」的幽灵记录。
  */
 @Service
 public class AuditService {
@@ -23,12 +23,13 @@ public class AuditService {
         this.jdbc = jdbc;
     }
 
+    /** 独立事务提交：专用于 DENIED（越权/非法流转），主事务回滚后仍保留证据 */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void record(long userId, String userName, String action, long targetId, String result, String detail) {
         insertRow(userId, userName, action, targetId, result, detail);
     }
 
-    /** 随当前事务写入（用于 reset 清表后立即记一条 RESET，避免 MySQL InnoDB 下与 DELETE audit_log 自锁） */
+    /** 随当前事务提交：用于 SUCCESS（与业务 UPDATE 同成同败）及 RESET（避免 MySQL InnoDB 同表锁自死锁） */
     public void recordInCurrentTx(long userId, String userName, String action, long targetId, String result, String detail) {
         insertRow(userId, userName, action, targetId, result, detail);
     }
