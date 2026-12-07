@@ -20,6 +20,7 @@
   <description>简历项目讲义配套微 Demo（D1-D10，Java 部分），每个子模块可独立启动</description>
 
   <modules>
+    <module>d01-approval-acl</module>
     <module>d02-inventory-oversell</module>
   </modules>
 

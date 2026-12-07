@@ -1,0 +1,728 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <!-- 内联空图标：避免浏览器自动请求 /favicon.ico 而产生一条无意义的 404 -->
+  <link rel="icon" href="data:,"/>
+  <title>D1 审批状态机 · 三层权限 · 审计留痕</title>
+  <style>
+    :root {
+      --bg: #0f172a; --panel: #1b2437; --line: #2c3a52;
+      --text: #e6edf7; --muted: #93a3bd; --ok: #34d399; --bad: #f87171; --warn: #fbbf24;
+      --brand: #60a5fa;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 24px 20px 52px; background: var(--bg); color: var(--text);
+      font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+    }
+    .wrap { max-width: 1240px; margin: 0 auto; }
+    h1 { font-size: 22px; margin: 0 0 6px; }
+    .sub { color: var(--muted); font-size: 13px; margin-bottom: 18px; line-height: 1.7; }
+    .panel {
+      background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+      padding: 16px 18px; margin-bottom: 14px;
+    }
+    .sec-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+    .sec-head h3 { margin: 0; font-size: 14px; }
+    .sec-head small { color: var(--muted); font-size: 12px; font-family: Consolas, monospace; }
+    .hint { color: var(--muted); font-size: 12px; margin-top: 10px; line-height: 1.65; }
+    .hint code, .scope-line code { font-family: Consolas, monospace; color: #7dd3fc; }
+
+    .roles { display: flex; gap: 10px; flex-wrap: wrap; }
+    .role {
+      cursor: pointer; border: 1px solid var(--line); background: #101a2b; color: var(--text);
+      border-radius: 10px; padding: 10px 14px; font-size: 13px; text-align: left; min-width: 176px;
+      transition: border-color .15s, background .15s;
+    }
+    .role b { display: block; font-size: 14px; margin-bottom: 3px; }
+    .role span { color: var(--muted); font-size: 11.5px; }
+    .role.active { border-color: var(--brand); background: #14263f; }
+    .scope-line { margin-top: 12px; font-size: 12.5px; color: #cbd5e1; }
+
+    .scope-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+    .scope-card { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; background: #131c2c; }
+    .scope-card.active { border-color: var(--brand); }
+    .scope-card h4 { margin: 0 0 6px; font-size: 13px; }
+    .scope-card .f { font-family: Consolas, monospace; font-size: 11.5px; color: #7dd3fc; word-break: break-all; }
+    .scope-card .cnt { margin-top: 8px; font-size: 12.5px; }
+    .scope-card .cnt b { font-size: 15px; }
+    .scope-card .ids { color: var(--muted); font-size: 11.5px; margin-top: 4px; }
+
+    table.grid { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    table.grid th, table.grid td { border: 1px solid var(--line); padding: 7px 9px; text-align: left; }
+    table.grid th { background: #16233a; color: #cbd5e1; font-weight: 600; }
+    table.grid td.num { text-align: right; font-family: Consolas, monospace; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; }
+    .badge.pending { background: rgba(251, 191, 36, .16); color: var(--warn); }
+    .badge.approved { background: rgba(52, 211, 153, .16); color: var(--ok); }
+    .badge.rejected { background: rgba(248, 113, 113, .16); color: var(--bad); }
+
+    button { cursor: pointer; border: none; border-radius: 8px; padding: 7px 12px; font-size: 12.5px; font-weight: 600; color: #08131f; background: var(--brand); transition: filter .15s; }
+    button:hover:not(:disabled) { filter: brightness(1.1); }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    button.ok { background: var(--ok); }
+    button.danger { background: var(--bad); }
+    button.ghost { background: #24344d; color: #dbe4f0; }
+    button.tab { background: #101a2b; color: var(--muted); border: 1px solid var(--line); }
+    button.tab.active { background: #1e3a5f; color: #fff; border-color: var(--brand); }
+    .row-btns { display: flex; gap: 6px; }
+
+    .try-box { margin-top: 12px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); }
+    .try-box input { width: 68px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: #101a2b; color: var(--text); font-size: 13px; }
+
+    .machine { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; font-size: 12.5px; }
+    .node { border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; background: #131c2c; text-align: center; min-width: 130px; }
+    .node b { display: block; font-size: 13px; margin-bottom: 3px; }
+    .node span { color: var(--muted); font-family: Consolas, monospace; font-size: 11px; }
+    .node.terminal { border-color: #2e4a3a; }
+    .arrow { display: flex; flex-direction: column; align-items: center; gap: 4px; color: var(--muted); }
+    .arrow .lbl { font-family: Consolas, monospace; font-size: 11px; color: #7dd3fc; }
+    .arrow .ln { font-size: 18px; line-height: 1; }
+    .machine-side { margin-top: 10px; color: var(--muted); font-size: 11.5px; line-height: 1.6; }
+
+    .split { display: grid; grid-template-columns: 1.2fr 1fr; gap: 14px; }
+    @media (max-width: 980px) { .split { grid-template-columns: 1fr; } }
+
+    .code-tabs { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+    .code-box {
+      background: #0a1220; border: 1px solid var(--line); border-radius: 10px;
+      padding: 10px 0; overflow-x: auto; min-height: 300px;
+      font-family: Consolas, "Courier New", monospace; font-size: 12.5px; line-height: 1.7;
+    }
+    .code-line { display: flex; padding: 0 12px; white-space: pre-wrap; word-break: break-all; }
+    .code-line .ln { width: 32px; flex-shrink: 0; color: #51627f; user-select: none; }
+    .code-line.comment-row { color: #7dd3fc; font-size: 12px; padding-top: 2px; }
+    .code-line.comment-row .ln { color: transparent; }
+    .code-line.hl-ok { background: rgba(52, 211, 153, .14); border-left: 3px solid var(--ok); padding-left: 9px; }
+    .code-line.hl-bad { background: rgba(248, 113, 113, .16); border-left: 3px solid var(--bad); padding-left: 9px; }
+    .code-line.divider { margin: 8px 0 4px; padding: 4px 12px; color: var(--muted); font-size: 11.5px; border-top: 1px dashed var(--line); }
+    .code-note {
+      margin-top: 10px; padding: 8px 10px; border-radius: 8px; font-size: 12.5px; line-height: 1.65;
+      background: #101a2b; border-left: 3px solid var(--brand); color: #cbd5e1;
+    }
+
+    .audit { background: #0a1220; border: 1px solid var(--line); border-radius: 10px; padding: 10px; max-height: 420px; overflow-y: auto; font-size: 12px; }
+    .audit-row { display: grid; grid-template-columns: 62px 74px 1fr; gap: 8px; padding: 6px 4px; border-bottom: 1px solid #16233a; line-height: 1.55; }
+    .audit-row:last-child { border-bottom: none; }
+    .audit-row .t { color: var(--muted); font-family: Consolas, monospace; }
+    .audit-row .tr { color: #7dd3fc; font-family: Consolas, monospace; font-size: 11px; }
+    .audit-row .who { color: #e6edf7; }
+    .audit-row .tag { font-size: 10.5px; padding: 1px 6px; border-radius: 999px; margin-left: 6px; }
+    .audit-row .tag.SUCCESS { background: rgba(52, 211, 153, .16); color: var(--ok); }
+    .audit-row .tag.DENIED { background: rgba(248, 113, 113, .16); color: var(--bad); }
+    .audit-row .d { color: var(--muted); grid-column: 1 / -1; font-size: 11.5px; }
+    .empty { color: var(--muted); font-size: 12px; padding: 8px 4px; }
+
+    #toast {
+      position: fixed; right: 22px; bottom: 22px; max-width: 460px; padding: 12px 16px;
+      border-radius: 10px; font-size: 12.5px; line-height: 1.6; display: none; z-index: 20;
+      border: 1px solid var(--line); background: #131c2c; color: var(--text); box-shadow: 0 8px 24px rgba(0,0,0,.35);
+    }
+    #toast.ok { border-color: var(--ok); }
+    #toast.bad { border-color: var(--bad); }
+    #toast .code { font-family: Consolas, monospace; color: #7dd3fc; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <h1>审批状态机 · 三层权限 · 审计留痕</h1>
+  <div class="sub">
+    同一张 <code>ticket</code> 表、同一个 <code>approve</code> 接口，换一个身份就换一份可见数据：
+    <b>普通员工</b>只看自己、<b>主管</b>看本部门、<b>财务</b>看全公司。
+    审批走状态转移表（待审 → 通过 / 驳回，终态再点就被 409 拦住），每次操作（含被拒绝的越权尝试）都写一条审计留痕。
+    每次点击都会同步切换左下角的<b>关键代码锚点</b>，课堂不用切 IDE。
+  </div>
+
+  <div class="panel">
+    <div class="sec-head">
+      <h3>① 切换身份（模拟登录态：真实项目由 JWT / 会话解析，前端不能自选角色）</h3>
+      <small id="who-now">—</small>
+    </div>
+    <div class="roles" id="roles"></div>
+    <div class="scope-line">当前可见口径：<code id="scope-sql">—</code></div>
+    <div class="hint">
+      注意：列表里普通员工看到自己的待审单时，操作按钮<b>故意不置灰</b>——前端置灰只是体验，直接点就会收到 <code>403 ROLE_DENIED</code>；
+      主管因为 SQL <code>WHERE</code> 已过滤掉市场部单据，可在下方「越权演练」输入 <code>ID=3</code> 直接调用接口，复现跨部门 <code>403 SCOPE_DENIED</code>。
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="sec-head">
+      <h3>② 行级数据隔离：三个角色看到的行不一样</h3>
+      <small>同一张 ticket 表 · 只换 WHERE 的绑定参数</small>
+    </div>
+    <div class="scope-cards" id="scope-cards"></div>
+  </div>
+
+  <div class="panel">
+    <div class="sec-head">
+      <h3>③ 单据列表（随身份实时变化）</h3>
+      <small id="list-meta">—</small>
+    </div>
+    <table class="grid">
+      <thead>
+      <tr>
+        <th style="width:52px">ID</th>
+        <th style="width:120px">单号</th>
+        <th>标题</th>
+        <th style="width:88px">提交人</th>
+        <th style="width:78px">部门</th>
+        <th style="width:82px">金额</th>
+        <th style="width:82px">状态</th>
+        <th style="width:132px">操作</th>
+      </tr>
+      </thead>
+      <tbody id="ticket-body">
+      <tr><td colspan="8" class="empty">加载中…</td></tr>
+      </tbody>
+    </table>
+    <div class="try-box">
+      越权演练：以当前身份尝试审批单据 ID
+      <input id="probe-id" type="number" value="3" min="1" max="4"/>
+      <button class="danger" id="btn-probe-approve">尝试「通过」</button>
+      <button class="ghost" id="btn-probe-reject">尝试「驳回」</button>
+      <span>（用主管点 ID=3 的跨部门单，可复现 SCOPE_DENIED）</span>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="sec-head">
+      <h3>④ 状态机：合法流转只写在一张表里</h3>
+      <small>TicketStateMachine.TABLE</small>
+    </div>
+    <div class="machine" id="machine"></div>
+    <div class="machine-side" id="machine-side">—</div>
+  </div>
+
+  <div class="split">
+    <div class="panel">
+      <div class="sec-head">
+        <h3>关键代码锚点（随操作切换）</h3>
+        <small id="code-file">—</small>
+      </div>
+      <div class="code-tabs" id="code-tabs">
+        <button type="button" class="tab" data-code="layered">① 分层与 DTO/VO</button>
+        <button type="button" class="tab" data-code="rbac">② 认证 + RBAC</button>
+        <button type="button" class="tab" data-code="scope">③ 行级数据权限</button>
+        <button type="button" class="tab" data-code="machine">④ 状态机表驱动</button>
+        <button type="button" class="tab" data-code="guard">⑤ 四道关卡</button>
+        <button type="button" class="tab" data-code="audit">⑥ 审计与链路号</button>
+      </div>
+      <div class="code-box" id="code-box"></div>
+      <div class="code-note" id="code-note"></div>
+    </div>
+
+    <div class="panel">
+      <div class="sec-head">
+        <h3>审计留痕（每次操作后自动刷新）</h3>
+        <div>
+          <button class="ghost" id="btn-reset" style="margin-right:6px">重置演示数据</button>
+          <button class="tab" id="btn-audit-refresh">刷新</button>
+        </div>
+      </div>
+      <div class="audit" id="audit-list"><div class="empty">加载中…</div></div>
+      <div class="hint">
+        越权被拒（DENIED）同样留痕——排查线上问题时，「谁试图改哪张单」比「谁改成功了」更有价值。
+        每行都带 <code>traceId</code>，和后端日志里的链路号是同一个。
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+  const state = { user: 1001, users: [], tickets: [], machine: null, scope: [] };
+
+  const CODE = {
+    layered: {
+      file: 'web/ApprovalController.java · L55–L60',
+      note: '分层的价值就在这 6 行：Controller 只做「接参数 → 认证出人 → 交给 service」，业务判断一行都不写。实体（Entity）不进 Controller，返回给前端的永远是 VO，所以 owner_id、version 这类内部字段根本出不去。',
+      lines: [
+        { n: 55, t: '    /** 单据列表：① 认证在这里做，②③ 两层校验由 service 决定「看得到哪些行」 */', c: '// 读接口和写接口走同一套分层，不要只给写接口分层' },
+        { n: 56, t: '    @GetMapping("/tickets")', c: '// 路由声明：只负责把 HTTP 接到方法上，不做业务' },
+        { n: 57, t: '    public ApiResult<List<TicketVO>> tickets(@RequestHeader(value = "X-User-Id", required = false) String userId) {', c: '// 返回 VO 而不是 Entity：字段边界就是安全边界', hl: 'ok' },
+        { n: 58, t: '        UserAccount user = permission.authenticate(userId);', c: '// ① 认证：认不出人 → 401，后面两层根本走不到', hl: 'ok' },
+        { n: 59, t: '        return ApiResult.ok(approval.list(user));', c: '// ②③ 交给 service：SQL 过滤、状态机、留痕都在这一层背后', hl: 'ok' },
+        { n: 60, t: '    }' }
+      ]
+    },
+    rbac: {
+      file: 'service/PermissionService.java · L36–L60',
+      note: '认证回答「你是谁」（L37 认人，缺头 / 格式非法 / 查无此人一律 401，不能打成 500），RBAC 回答「你的角色能不能做这个动作」（L59 查权限表，查不到 403 ROLE_DENIED）。注意 L59 完全不知道「是哪张单据」——这正是它和行级权限的区别：它管动作，不管数据行。',
+      lines: [
+        { n: 36, t: '    /** ① 认证：能从登录态里解析出「人」才算进来（演示用请求头模拟，真实项目换成 JWT 解析） */', c: '// 认证的产出是一个「用户对象」，不是一句 boolean' },
+        { n: 37, t: '    public UserAccount authenticate(String userIdHeader) {', c: '// 真实项目这里解析 JWT / Session，绝不能信前端传的角色' },
+        { n: 38, t: '        if (userIdHeader == null || userIdHeader.isBlank()) {', c: '// 没带凭证 = 未登录' },
+        { n: 39, t: '            throw new BizException(401, "UNAUTHENTICATED", "未登录：请求头缺少 X-User-Id");', c: '// 401：先证明你是谁，再谈你能干什么', hl: 'bad' },
+        { n: 43, t: '            userId = Long.parseLong(userIdHeader.trim());', c: '// 先做类型校验：非法字符串必须拦成 401，绝不能透传给 SQL 报 500' },
+        { n: 45, t: '            throw new BizException(401, "UNAUTHENTICATED", "登录态无效：X-User-Id 格式非法");', c: '// 坏凭证归调用方问题（401），不该算服务端故障', hl: 'bad' },
+        { n: 52, t: '        if (found.isEmpty()) {', c: '// 带了凭证但查不到人（过期 / 伪造）' },
+        { n: 55, t: '        return found.get(0);', c: '// 认证通过：拿到 id / 角色 / 部门，后两层全靠这三个字段' },
+        { divider: 'service/PermissionService.java · L58–L60 · 第 2 层 RBAC' },
+        { n: 58, t: '    /** ② RBAC：只看「这个角色有没有这个功能权限」，跟具体是哪一条数据无关 */', c: '// 关键点：RBAC 不关心数据，只关心动作' },
+        { n: 59, t: '    public boolean hasFunction(UserAccount user, String permission) {', c: '// 权限点形如 ticket:approve，由「角色-权限」表决定' },
+        { n: 60, t: '        return FUNCTIONS.getOrDefault(permission, Set.of()).contains(user.role());', c: '// 普通员工不在 ticket:approve 的集合里 → 403 ROLE_DENIED', hl: 'ok' }
+      ]
+    },
+    scope: {
+      file: 'service/ApprovalService.java · L66–L72 · service/PermissionService.java · L63–L71',
+      note: '行级权限只有一句话：把它翻译成 SQL 的 WHERE，让数据库只返回这个角色能看的行。同时遵守最小权限原则（fail-closed）：未知角色默认走 1 = 0 拒绝，绝不能 default 放行全公司。',
+      lines: [
+        { n: 66, t: '    /** 单据列表：同一张表，三个角色看到三份不同数据——因为过滤条件被拼进了 SQL 的 WHERE */', c: '// 注意：不是三套 SQL，是一套 SQL + 三种过滤口径' },
+        { n: 67, t: '    public List<TicketVO> list(UserAccount viewer) {', c: '// viewer 决定「看得到哪些行」' },
+        { n: 68, t: '        PermissionService.ScopeFilter scope = permission.scopeFilter(viewer);', c: '// 拿到「SQL 片段 + 绑定参数」，参数化防止注入', hl: 'ok' },
+        { n: 70, t: '                + " WHERE " + scope.sql() + " ORDER BY t.id";', c: '// 过滤条件进了 WHERE：数据库层就看不到越权行', hl: 'ok' },
+        { n: 72, t: '        return jdbc.query(sql, voMapper(viewer), scope.params().toArray());', c: '// 返回的 VO 里 canApprove 已经算好，前端只负责渲染' },
+        { divider: 'service/PermissionService.java · L64–L71 · 口径从哪来' },
+        { n: 64, t: '    public ScopeFilter scopeFilter(UserAccount user) {', c: '// 三种角色显式枚举 + 未知角色默认拒绝' },
+        { n: 66, t: '            case Role.EMPLOYEE -> new ScopeFilter("t.owner_id = ?", List.of(user.id()), "owner_id = " + user.id());', c: '// 员工：只看提交人是自己的单（t. 是表别名，避免和用户表同名列撞车）', hl: 'ok' },
+        { n: 67, t: '            case Role.MANAGER -> new ScopeFilter("t.dept_id = ?", List.of(user.deptId()), "dept_id = " + user.deptId());', c: '// 主管：只看本部门（跨部门就查不出来）', hl: 'ok' },
+        { n: 68, t: '            case Role.FINANCE -> new ScopeFilter("1 = 1", List.of(), "全公司 · 无行过滤");', c: '// 财务：显式声明全公司可见，绝不靠 default 顺带放行' },
+        { n: 69, t: '            default -> new ScopeFilter("1 = 0", List.of(), "未知角色 · 默认拒绝");', c: '// Fail-Closed 兜底：新增角色或脏数据默认零可见，防止全库泄露', hl: 'bad' }
+      ]
+    },
+    machine: {
+      file: 'service/TicketStateMachine.java · L19–L25',
+      note: '状态机的全部秘密就是一张转移表：L23 定义「有哪些合法流转」，L32 查表判断「这一步允不允许」。终态（已通过 / 已驳回）在表里没有任何出边，所以「重复点通过」不用写任何特判，自然被 409 拦下。',
+      lines: [
+        { n: 19, t: '    /** 一行 = 一条合法流转：走哪个事件、从哪个状态、到哪个状态 */', c: '// 业务规则写成数据，而不是写成 if/else 散落在各处' },
+        { n: 20, t: '    public record Transition(String event, String from, String to) {', c: '// 一条流转 = 事件 + 起点 + 终点' },
+        { n: 23, t: '    private static final List<Transition> TABLE = List.of(', c: '// 加一条「待审 → 撤回」只改这张表，approve() 一行都不用动', hl: 'ok' },
+        { n: 24, t: '            new Transition("APPROVE", PENDING, APPROVED),', c: '// 待审批 --通过--> 已通过', hl: 'ok' },
+        { n: 25, t: '            new Transition("REJECT", PENDING, REJECTED)', c: '// 待审批 --驳回(REJECT)--> 已驳回（注意：已通过/已驳回没有出边 = 终态）', hl: 'ok' },
+        { divider: 'service/TicketStateMachine.java · L31–L35 · 查表判断' },
+        { n: 32, t: '    public boolean canTransit(String event, String from, String to) {', c: '// 唯一的判断入口，业务代码只调它' },
+        { n: 33, t: '        return TABLE.stream().anyMatch(t ->', c: '// 查表命中 = 合法；没命中 = 非法流转（409）' },
+        { divider: 'service/TicketStateMachine.java · L45–L48 · 终态判断' },
+        { n: 46, t: '    public boolean isTerminal(String status) {', c: '// 终态判断也来自同一张表，保证前后端口径一致' },
+        { n: 47, t: '        return TABLE.stream().noneMatch(t -> t.from().equals(status));', c: '// 没有任何出边 = 终态，进来就出不去', hl: 'ok' }
+      ]
+    },
+    guard: {
+      file: 'service/ApprovalService.java · L91–L117',
+      note: '同一个方法里四道关卡依次收口：RBAC（L91）→ 行级（L97）→ 状态机（L102，按 APPROVE/REJECT 事件查表）→ 条件更新兜底（L109）。前两道被拦 → 403，第三道 → 409，第四道是并发下「两个人同时点通过」的最后一关。',
+      lines: [
+        { n: 91, t: '        if (!permission.hasFunction(operator, "ticket:approve")) {', c: '// 关卡②RBAC：角色没有审批功能权限（员工点审批走到这）', hl: 'bad' },
+        { n: 92, t: '            recordAudit(operator, event, id, "DENIED",', c: '// 先留痕再抛异常：被拒绝的尝试同样要能查到' },
+        { n: 94, t: '            throw new BizException(403, "ROLE_DENIED", "越权拦截：普通员工没有审批权限，仅主管 / 财务可审批");', c: '// 403 ROLE_DENIED → 由全局异常处理器统一翻译', hl: 'bad' },
+        { n: 97, t: '        if (!permission.canTouch(operator, ticket)) {', c: '// 关卡③行级：有审批权限，但这张单不在你的数据范围里', hl: 'bad' },
+        { n: 99, t: '            throw new BizException(403, "SCOPE_DENIED", "越权拦截：该单据不在你的数据范围内（主管只能审批本部门单据）");', c: '// 403 SCOPE_DENIED → 主管点跨部门单就是走这条', hl: 'bad' },
+        { n: 102, t: '        if (!stateMachine.canTransit(event, ticket.status(), to)) {', c: '// 关卡④状态机：按 APPROVE/REJECT 事件查表，终态再点直接 409', hl: 'ok' },
+        { n: 109, t: '        int rows = jdbc.update("UPDATE ticket SET status = ?, version = version + 1 WHERE id = ? AND status = ?",', c: '// 兜底：把旧状态写进 WHERE，并发下只有一个人能改成功', hl: 'ok' },
+        { n: 110, t: '                to, id, ticket.status());', c: '// 影响行数 1 = 我抢到了；0 = 别人抢先处理了' },
+        { n: 111, t: '        if (rows == 0) {', c: '// 重复提交 / 并发审批的最后一道兜底' },
+        { n: 113, t: '            throw new BizException(409, "STATE_CHANGED", "这张单据刚被别人处理过，请刷新后重试");', c: '// 409：状态已被改，别让用户以为是自己操作失败' },
+        { n: 116, t: '        recordAudit(operator, event, id, "SUCCESS",', c: '// 成功也要留痕：动作记 APPROVE/REJECT + 状态前后 + 审批意见', hl: 'ok' },
+        { n: 117, t: '                stateMachine.text(ticket.status()) + " → " + stateMachine.text(to) + "；审批意见：" + reason);', c: '// 存中文文案，审计表给业务和审计同事看，不存枚举值' }
+      ]
+    },
+    audit: {
+      file: 'service/AuditService.java · L26–L43 · web/TraceIdFilter.java · L29–L37',
+      note: '留痕表的固定五要素：谁（user）、何时（created_at）、对谁（target_id）、做了什么 & 结果（result + detail）、对应哪条日志（trace_id）。最关键的是 L26 的 REQUIRES_NEW：403/409 会把业务事务整个回滚，如果留痕和业务同事务，那句「谁试图越权」会跟着一起消失——本 Demo 实测就踩过这个坑。',
+      lines: [
+        { n: 26, t: '    @Transactional(propagation = Propagation.REQUIRES_NEW)', c: '// 独立事务：业务回滚了，审计也必须提交，否则越权证据全丢', hl: 'ok' },
+        { n: 27, t: '    public void record(long userId, String userName, String action, long targetId, String result, String detail) {', c: '// 统一入口：所有业务留痕都从这一个方法走，字段格式不会走样' },
+        { n: 38, t: '        String traceId = Optional.ofNullable(TraceIdHolder.current()).orElse("tr-system");', c: '// 取当前请求的链路号：前端报错 → 搜这个号 → 找到这条审计', hl: 'ok' },
+        { n: 41, t: '        jdbc.update("INSERT INTO audit_log (trace_id, user_id, user_name, action, target_id, result, detail, created_at)"', c: '// 审计表只增不改（append-only），业务表怎么改都抹不掉这条' },
+        { n: 43, t: '                traceId, userId, userName, action, targetId, result, safeDetail, LocalDateTime.now());', c: '// 落库，页面每操作一次就刷新一次列表', hl: 'ok' },
+        { divider: 'web/TraceIdFilter.java · L29–L37 · 链路号从哪来' },
+        { n: 29, t: '        String traceId = "tr-" + UUID.randomUUID().toString().substring(0, 8);', c: '// 每个请求一个号，短到人眼能念出来（tr-3f9a1c02）' },
+        { n: 30, t: '        MDC.put(TraceIdHolder.KEY, traceId);', c: '// 放进 MDC：日志格式里的 %X{traceId} 自动带上，不用每行手拼', hl: 'ok' },
+        { n: 32, t: '            http.setHeader("X-Trace-Id", traceId);', c: '// 回写响应头：前端 / 客服报错时直接念这个号' },
+        { n: 37, t: '            MDC.remove(TraceIdHolder.KEY);', c: '// finally 里必须清：线程池复用时否则会串号', hl: 'bad' }
+      ]
+    }
+  };
+
+  const els = {
+    roles: document.getElementById('roles'),
+    whoNow: document.getElementById('who-now'),
+    scopeSql: document.getElementById('scope-sql'),
+    scopeCards: document.getElementById('scope-cards'),
+    listMeta: document.getElementById('list-meta'),
+    ticketBody: document.getElementById('ticket-body'),
+    machine: document.getElementById('machine'),
+    machineSide: document.getElementById('machine-side'),
+    codeBox: document.getElementById('code-box'),
+    codeFile: document.getElementById('code-file'),
+    codeNote: document.getElementById('code-note'),
+    auditList: document.getElementById('audit-list'),
+    toast: document.getElementById('toast')
+  };
+
+  function isTerminalStatus(status) {
+    return !!(state.machine && Array.isArray(state.machine.terminal) && state.machine.terminal.includes(status));
+  }
+
+  async function api(path, options) {
+    const opt = options || {};
+    const headers = Object.assign({ 'X-User-Id': String(state.user) }, opt.headers || {});
+    if (opt.body) { headers['Content-Type'] = 'application/json'; }
+    const res = await fetch(path, Object.assign({}, opt, { headers }));
+    const text = await res.text();
+    let payload;
+    try { payload = text ? JSON.parse(text) : {}; } catch (e) { payload = { message: text }; }
+    return { ok: res.ok, status: res.status, payload: payload };
+  }
+
+  let toastTimer = null;
+  function toast(title, detail, kind, codeText) {
+    els.toast.textContent = '';
+    const head = document.createElement('b');
+    head.textContent = title;
+    els.toast.appendChild(head);
+    if (detail) {
+      els.toast.appendChild(document.createElement('br'));
+      els.toast.appendChild(document.createTextNode(detail));
+    }
+    if (codeText) {
+      els.toast.appendChild(document.createElement('br'));
+      const span = document.createElement('span');
+      span.className = 'code';
+      span.textContent = codeText;
+      els.toast.appendChild(span);
+    }
+    els.toast.className = kind || '';
+    els.toast.style.display = 'block';
+    if (toastTimer) { clearTimeout(toastTimer); }
+    toastTimer = setTimeout(() => { els.toast.style.display = 'none'; }, 7000);
+  }
+
+  function showCode(key) {
+    const spec = CODE[key] || CODE.layered;
+    els.codeFile.textContent = spec.file;
+    els.codeNote.textContent = spec.note;
+    els.codeBox.innerHTML = '';
+    spec.lines.forEach(item => {
+      if (item.divider) {
+        const d = document.createElement('div');
+        d.className = 'code-line divider';
+        d.textContent = '— ' + item.divider + ' —';
+        els.codeBox.appendChild(d);
+        return;
+      }
+      const hl = item.hl === 'ok' ? ' hl-ok' : (item.hl === 'bad' ? ' hl-bad' : '');
+      if (item.c) {
+        const crow = document.createElement('div');
+        crow.className = 'code-line comment-row' + hl;
+        const ln = document.createElement('span');
+        ln.className = 'ln';
+        ln.textContent = '·';
+        const cm = document.createElement('span');
+        cm.textContent = item.c;
+        crow.appendChild(ln);
+        crow.appendChild(cm);
+        els.codeBox.appendChild(crow);
+      }
+      const row = document.createElement('div');
+      row.className = 'code-line' + hl;
+      const ln = document.createElement('span');
+      ln.className = 'ln';
+      ln.textContent = item.n;
+      const code = document.createElement('span');
+      code.textContent = item.t;
+      row.appendChild(ln);
+      row.appendChild(code);
+      els.codeBox.appendChild(row);
+    });
+    document.querySelectorAll('#code-tabs .tab').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.code === key);
+    });
+  }
+
+  function renderRoles() {
+    els.roles.innerHTML = '';
+    state.users.forEach(u => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'role' + (u.id === state.user ? ' active' : '');
+      const b = document.createElement('b');
+      b.textContent = u.name;
+      const s = document.createElement('span');
+      s.textContent = u.roleText + ' · 部门 ' + u.deptId;
+      btn.appendChild(b);
+      btn.appendChild(s);
+      btn.addEventListener('click', () => switchUser(u.id));
+      els.roles.appendChild(btn);
+    });
+    const me = state.users.find(u => u.id === state.user);
+    els.whoNow.textContent = me ? ('当前身份：' + me.name + '（' + me.roleText + '）') : '—';
+  }
+
+  function renderScopeCards() {
+    els.scopeCards.innerHTML = '';
+    state.scope.forEach(row => {
+      const card = document.createElement('div');
+      card.className = 'scope-card' + (row.userId === state.user ? ' active' : '');
+      const h = document.createElement('h4');
+      h.textContent = row.name + ' · ' + row.roleText;
+      const f = document.createElement('div');
+      f.className = 'f';
+      f.textContent = row.filter;
+      const c = document.createElement('div');
+      c.className = 'cnt';
+      const strong = document.createElement('b');
+      strong.textContent = row.count;
+      c.appendChild(strong);
+      c.appendChild(document.createTextNode(' 张可见（共 4 张）'));
+      const ids = document.createElement('div');
+      ids.className = 'ids';
+      ids.textContent = '可见单据 ID：' + (row.ids.length ? row.ids.join(', ') : '（无）');
+      card.appendChild(h);
+      card.appendChild(f);
+      card.appendChild(c);
+      card.appendChild(ids);
+      els.scopeCards.appendChild(card);
+    });
+  }
+
+  function renderTickets() {
+    els.ticketBody.innerHTML = '';
+    const me = state.users.find(u => u.id === state.user);
+    const scopeRow = state.scope.find(r => r.userId === state.user);
+    els.listMeta.textContent = (me ? me.name + ' · ' + me.roleText : '—')
+      + ' · 可见 ' + state.tickets.length + ' 张 · ' + (scopeRow ? 'WHERE ' + scopeRow.filter.replace('WHERE ', '') : '');
+    if (!state.tickets.length) {
+      const tr = document.createElement('tr');
+      const td = document.createElement('td');
+      td.colSpan = 8;
+      td.className = 'empty';
+      td.textContent = '当前身份没有可见单据';
+      tr.appendChild(td);
+      els.ticketBody.appendChild(tr);
+      return;
+    }
+    state.tickets.forEach(t => {
+      const tr = document.createElement('tr');
+      const cells = [t.id, t.code, t.title, t.ownerName, t.deptName, '¥' + t.amount];
+      cells.forEach((v, i) => {
+        const td = document.createElement('td');
+        td.textContent = v;
+        if (i === 0 || i === 5) { td.className = 'num'; }
+        tr.appendChild(td);
+      });
+      const st = document.createElement('td');
+      const badge = document.createElement('span');
+      badge.className = 'badge ' + t.status.toLowerCase();
+      badge.textContent = t.statusText;
+      st.appendChild(badge);
+      tr.appendChild(st);
+
+      const op = document.createElement('td');
+      const box = document.createElement('div');
+      box.className = 'row-btns';
+      const terminal = isTerminalStatus(t.status);
+      [['APPROVED', '通过', 'ok'], ['REJECTED', '驳回', 'danger']].forEach(pair => {
+        const btn = document.createElement('button');
+        btn.className = pair[2];
+        btn.textContent = pair[1];
+        btn.disabled = terminal;
+        if (!t.canApprove && !terminal) {
+          btn.title = '当前角色无权审批这张单，点下去会收到 403（前端只是没置灰）';
+        }
+        btn.addEventListener('click', () => doApprove(t.id, pair[0]));
+        box.appendChild(btn);
+      });
+      op.appendChild(box);
+      tr.appendChild(op);
+      els.ticketBody.appendChild(tr);
+    });
+  }
+
+  function renderMachine() {
+    const m = state.machine;
+    els.machine.innerHTML = '';
+    if (!m) { return; }
+    const statusText = m.statusText || {};
+    const terminalSet = new Set(m.terminal || []);
+    const transitions = Array.isArray(m.transitions) ? m.transitions : [];
+    const fromStates = [...new Set(transitions.map(t => t.from))];
+    const toStates = [...new Set(transitions.map(t => t.to))];
+    const eventLabel = [...new Set(transitions.map(t => t.event))].join(' / ');
+    const node = (code) => {
+      const terminal = terminalSet.has(code);
+      const d = document.createElement('div');
+      d.className = 'node' + (terminal ? ' terminal' : '');
+      const b = document.createElement('b');
+      b.textContent = statusText[code] || code;
+      const s = document.createElement('span');
+      s.textContent = code + (terminal ? ' · 终态' : '');
+      d.appendChild(b);
+      d.appendChild(s);
+      return d;
+    };
+    const left = document.createElement('div');
+    left.style.display = 'flex';
+    left.style.flexDirection = 'column';
+    left.style.gap = '8px';
+    fromStates.forEach(code => left.appendChild(node(code)));
+    els.machine.appendChild(left);
+    const arrow = document.createElement('div');
+    arrow.className = 'arrow';
+    const lbl = document.createElement('div');
+    lbl.className = 'lbl';
+    lbl.textContent = eventLabel || 'EVENT';
+    const ln = document.createElement('div');
+    ln.className = 'ln';
+    ln.textContent = '⟶';
+    arrow.appendChild(lbl);
+    arrow.appendChild(ln);
+    els.machine.appendChild(arrow);
+    const right = document.createElement('div');
+    right.style.display = 'flex';
+    right.style.flexDirection = 'column';
+    right.style.gap = '8px';
+    toStates.forEach(code => right.appendChild(node(code)));
+    els.machine.appendChild(right);
+    els.machineSide.textContent = '合法流转共 ' + transitions.length
+      + ' 条（完全由 /api/state-machine 下发）：' + transitions.map(t => t.from + ' → ' + t.to).join('、')
+      + '。终态没有任何出边，所以「已通过的单再点一次通过」必然被 409 STATE_ILLEGAL 拦下——不需要任何特判代码。';
+  }
+
+  function renderAudit(rows) {
+    els.auditList.innerHTML = '';
+    if (!rows.length) {
+      const d = document.createElement('div');
+      d.className = 'empty';
+      d.textContent = '还没有操作记录，先点一次「通过」或切换身份试试';
+      els.auditList.appendChild(d);
+      return;
+    }
+    rows.forEach(a => {
+      const row = document.createElement('div');
+      row.className = 'audit-row';
+      const t = document.createElement('div');
+      t.className = 't';
+      t.textContent = a.time;
+      const tr = document.createElement('div');
+      tr.className = 'tr';
+      tr.textContent = a.traceId;
+      const who = document.createElement('div');
+      who.className = 'who';
+      who.textContent = a.userName + ' · ' + a.action + ' #' + a.targetId;
+      const tag = document.createElement('span');
+      tag.className = 'tag ' + a.result;
+      tag.textContent = a.result;
+      who.appendChild(tag);
+      const d = document.createElement('div');
+      d.className = 'd';
+      d.textContent = a.detail;
+      row.appendChild(t);
+      row.appendChild(tr);
+      row.appendChild(who);
+      row.appendChild(d);
+      els.auditList.appendChild(row);
+    });
+  }
+
+  async function loadUsers() {
+    const r = await api('/api/users');
+    state.users = r.payload.data || [];
+    if (state.users.length && !state.users.some(u => u.id === state.user)) {
+      state.user = state.users[0].id;
+    }
+    renderRoles();
+  }
+
+  async function loadTickets() {
+    const r = await api('/api/tickets');
+    if (!r.ok) {
+      state.tickets = [];
+      renderTickets();
+      const biz = r.payload.bizCode ? ' · ' + r.payload.bizCode : '';
+      toast('列表请求失败（HTTP ' + r.status + biz + '）', r.payload.message || '', 'bad',
+        r.payload.traceId ? 'traceId ' + r.payload.traceId : '');
+      return r;
+    }
+    state.tickets = r.payload.data || [];
+    renderTickets();
+    return r;
+  }
+
+  async function loadAudit() {
+    const r = await api('/api/audit?limit=50');
+    renderAudit(r.payload.data || []);
+  }
+
+  async function loadScope() {
+    const r = await api('/api/scope-preview');
+    state.scope = r.payload.data || [];
+    renderScopeCards();
+    const mine = state.scope.find(x => x.userId === state.user);
+    els.scopeSql.textContent = mine ? mine.filter : '—';
+  }
+
+  async function loadMachine() {
+    const r = await api('/api/state-machine');
+    state.machine = r.payload.data || null;
+    renderMachine();
+  }
+
+  async function switchUser(id) {
+    state.user = id;
+    renderRoles();
+    showCode('scope');
+    await Promise.all([loadTickets(), loadScope(), loadAudit()]);
+    const me = state.users.find(u => u.id === id);
+    toast('已切换身份：' + (me ? me.name + '（' + me.roleText + '）' : id),
+      '可见单据变为 ' + state.tickets.length + ' 张，审计面板与列表已同步刷新。', 'ok');
+  }
+
+  async function doApprove(ticketId, decision) {
+    showCode('guard');
+    const label = decision === 'APPROVED' ? '通过' : '驳回';
+    const r = await api('/api/tickets/' + ticketId + '/approve', {
+      method: 'POST',
+      body: JSON.stringify({ decision: decision, reason: '演示：' + label + '（课堂操作）' })
+    });
+    if (r.ok) {
+      toast('✅ ' + label + '成功：单据 #' + ticketId + ' → ' + (r.payload.data ? r.payload.data.statusText : ''),
+        '', 'ok', 'traceId ' + (r.payload.traceId || '-') + '，已写入审计留痕。');
+    } else {
+      const biz = r.payload.bizCode ? ' · ' + r.payload.bizCode : '';
+      toast('⛔ 被拦截（HTTP ' + r.status + biz + '）', r.payload.message || '', 'bad',
+        'traceId ' + (r.payload.traceId || '-') + ' · 这次尝试同样已留痕（DENIED）');
+    }
+    await Promise.all([loadTickets(), loadAudit(), loadScope()]);
+  }
+
+  document.getElementById('btn-probe-approve').addEventListener('click', () => {
+    const id = Number(document.getElementById('probe-id').value) || 3;
+    doApprove(id, 'APPROVED');
+  });
+
+  document.getElementById('btn-probe-reject').addEventListener('click', () => {
+    const id = Number(document.getElementById('probe-id').value) || 3;
+    doApprove(id, 'REJECTED');
+  });
+
+  document.getElementById('btn-reset').addEventListener('click', async () => {
+    const r = await api('/api/reset', { method: 'POST' });
+    if (r.ok) {
+      toast('演示数据已重置',
+        '单据恢复为 ' + (r.payload.data ? r.payload.data.tickets : 4) + ' 张，审计已清空（仅留一条 RESET 记录）。', 'ok');
+    } else {
+      toast('重置失败', r.payload.message || '', 'bad');
+    }
+    showCode('audit');
+    await Promise.all([loadTickets(), loadAudit(), loadScope(), loadMachine()]);
+  });
+
+  document.getElementById('btn-audit-refresh').addEventListener('click', loadAudit);
+
+  document.querySelectorAll('#code-tabs .tab').forEach(btn => {
+    btn.addEventListener('click', () => showCode(btn.dataset.code));
+  });
+
+  (async function init() {
+    showCode('layered');
+    await loadUsers();
+    await loadMachine();
+    await Promise.all([loadTickets(), loadScope(), loadAudit()]);
+  })();
+</script>
+</body>
+</html>

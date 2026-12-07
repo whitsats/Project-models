@@ -10,7 +10,7 @@ demos/
 ├── infra/                       # Docker Compose 公共底座（MySQL 8 / Redis 7 / RabbitMQ / PGVector）
 ├── java-micro-demos/            # Maven 父子多模块（JDK 21 + Spring Boot 3.x + Spring AI 1.0.x）
 │   ├── pom.xml
-│   ├── d01-approval-acl/        # D1 审批状态机 + 越权拦截 + 操作留痕（M2+M3）
+│   ├── d01-approval-acl/        # D1 审批状态机 + 越权拦截 + 操作留痕（M1+M2+M3）
 │   ├── d02-inventory-oversell/  # D2 库存扣减防超卖压测对比（M4）
 │   ├── d03-idempotency-mq/      # D3 接口幂等 + MQ 重投防重与异步任务（M5）
 │   ├── d04-redis-consistency/   # D4 Redis 双写一致性脏读窗口对比（M6）
@@ -29,7 +29,7 @@ demos/
 
 | 编号 | 目录名 | 对应模块 | 语言 | 体量 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| `D1` | `java-micro-demos/d01-approval-acl` | `M2`+`M3` | Java | 小 | 待开发 |
+| `D1` | `java-micro-demos/d01-approval-acl` | `M1`+`M2`+`M3` | Java | 小 | ✅ 已定稿（Gate 3A 通过） |
 | `D2` | `java-micro-demos/d02-inventory-oversell` | `M4` | Java | 小 | ✅ 已定稿（Gate 2 通过） |
 | `D3` | `java-micro-demos/d03-idempotency-mq` | `M5` | Java | 小 | 待开发 |
 | `D4` | `java-micro-demos/d04-redis-consistency` | `M6` | Java | 小 | 待开发 |

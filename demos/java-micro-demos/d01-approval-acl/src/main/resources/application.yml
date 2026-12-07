@@ -1,0 +1,31 @@
+server:
+  port: 18081
+
+spring:
+  application:
+    name: d01-approval-acl
+
+  # 演示用内嵌 H2（MySQL 兼容模式）：不用先拉中间件就能看到「状态机 + 三层权限 + 审计留痕」
+  # 换成 demos/infra 的真 MySQL（已预置 mysql-connector-j 驱动），替换下面 datasource 四项即可：
+  #   url: jdbc:mysql://127.0.0.1:3307/demo_order?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai
+  #   driver-class-name: com.mysql.cj.jdbc.Driver
+  #   username: demo
+  #   password: ${MYSQL_PASSWORD:demo123456}
+  datasource:
+    url: jdbc:h2:mem:approval;MODE=MySQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:schema.sql
+
+logging:
+  level:
+    root: INFO
+    com.example.approval: INFO
+  pattern:
+    # %X{traceId:-} 会打印 MDC 里的链路号，没有就留空——这就是 TraceId 日志的落点
+    console: "%d{HH:mm:ss.SSS} %-5level [%X{traceId:-}] %-42.42logger{40} : %msg%n"

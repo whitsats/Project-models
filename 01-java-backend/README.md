@@ -4,9 +4,9 @@
 
 | 编号 | 文件名 | 讲次 | 核心逻辑重点 | 关联 Demo | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| `M1` | `M1-engineering-foundation.md` | 1 讲 | Spring Boot 3+JDK21 分层边界、DTO/VO/Entity、全局异常与 TraceId 日志 | — | 待编写 |
-| `M2` | `M2-auth-data-permission.md` | 2 讲 | 认证(JWT/Session) vs RBAC 鉴权 vs 行级数据权限三层 + 关键操作审计留痕 | `D1` | 待编写 |
-| `M3` | `M3-state-machine-workflow.md` | 1 讲 | 状态转移表驱动、非法流转/重复提交/超时处理、自建状态表 vs BPMN 选型边界 | `D1` | 待编写 |
+| `M1` | `M1-engineering-foundation.md` | 1 讲 | Spring Boot 3+JDK21 分层边界、DTO/VO/Entity、全局异常与 TraceId 日志 | `D1` | ✅ 已定稿（Gate 3A 通过） |
+| `M2` | `M2-auth-data-permission.md` | 2 讲 | 认证(JWT/Session) vs RBAC 鉴权 vs 行级数据权限三层 + 关键操作审计留痕 | `D1` | ✅ 已定稿（Gate 3A 通过） |
+| `M3` | `M3-state-machine-workflow.md` | 1 讲 | 状态转移表驱动、非法流转/重复提交/超时处理、自建状态表 vs BPMN 选型边界 | `D1` | ✅ 已定稿（Gate 3A 通过） |
 | `M4` | `M4-inventory-concurrency.md` | 1 讲 | Redis 预扣 + DB 条件更新/乐观锁 + 失败回补对账、超卖本质与锁边界 | `D2` | ✅ 已定稿（Gate 2 通过） |
 | `M5` | `M5-idempotency-mq-async.md` | 2 讲 | 幂等键/去重表、MQ 可能重投+消费幂等只生效一次（Confirm/手动 Ack/死信）、K1 T+1 差异对账与耗时任务状态机 | `D3` | 待编写 |
 | `M6` | `M6-redis-cache-consistency.md` | 1 讲 | 缓存三件套（穿透/击穿/雪崩）、双写一致性脏读窗口、热点 Key 处理 | `D4` | 待编写 |
