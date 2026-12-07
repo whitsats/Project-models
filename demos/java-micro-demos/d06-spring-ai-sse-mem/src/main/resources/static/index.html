@@ -1,0 +1,739 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <link rel="icon" href="data:,"/>
+  <title>D6 AI 接入 · 会话记忆 · SSE 流式 · 结构化抽取</title>
+  <style>
+    :root {
+      --bg: #0f172a; --panel: #1b2437; --line: #2c3a52;
+      --text: #e6edf7; --muted: #93a3bd; --ok: #34d399; --bad: #f87171; --warn: #fbbf24;
+      --brand: #60a5fa; --code: #7dd3fc; --ai: #c084fc;
+    }
+    * { box-sizing: border-box; }
+    html, body { max-width: 100%; }
+    body {
+      margin: 0; padding: 22px 18px 48px; background: var(--bg); color: var(--text);
+      font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+      overflow-x: hidden;
+    }
+    .wrap { max-width: 1360px; margin: 0 auto; }
+    h1 { font-size: 21px; margin: 0 0 6px; }
+    .sub { color: var(--muted); font-size: 12.5px; line-height: 1.75; margin-bottom: 12px; }
+    .sub code, .hint code, .result code { font-family: Consolas, monospace; color: var(--code); }
+    .mode-bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
+    .mode-badge {
+      display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px; border-radius: 999px;
+      font-size: 11.5px; font-weight: 700; background: rgba(251,191,36,.14); color: var(--warn);
+      border: 1px solid rgba(251,191,36,.4);
+    }
+    .mode-badge.real { background: rgba(52,211,153,.14); color: var(--ok); border-color: rgba(52,211,153,.4); }
+    .mode-note { font-size: 11.5px; color: var(--muted); }
+    .layout { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+    .layout > * { min-width: 0; }
+    @media (max-width: 1080px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+    .col-code { position: sticky; top: 14px; }
+    @media (max-width: 1080px) { .col-code { position: static; } }
+    .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 15px 16px; margin-bottom: 13px; min-width: 0; }
+    .sec-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+    .sec-head h3 { margin: 0; font-size: 13.5px; }
+    .sec-head small { color: var(--muted); font-size: 11.5px; font-family: Consolas, monospace; }
+    .hint { color: var(--muted); font-size: 11.5px; line-height: 1.7; margin-top: 9px; }
+    .field { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+    .field input, .field select, textarea {
+      padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: #101a2b;
+      color: var(--text); font-size: 12.5px; font-family: Consolas, monospace; min-width: 84px; max-width: 100%;
+    }
+    .field input.wide { min-width: 150px; }
+    textarea { width: 100%; min-height: 88px; line-height: 1.6; resize: vertical; }
+    .controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+    button { cursor: pointer; border: none; border-radius: 8px; padding: 7px 12px; font-size: 12.5px; font-weight: 600; color: #08131f; background: var(--brand); }
+    button:hover:not(:disabled) { filter: brightness(1.1); }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    button.ok { background: var(--ok); }
+    button.danger { background: var(--bad); }
+    button.ghost { background: #24344d; color: #dbe4f0; }
+    button.tab { background: #101a2b; color: var(--muted); border: 1px solid var(--line); font-weight: 500; }
+    button.tab.active { background: #1e3a5f; color: #fff; border-color: var(--brand); }
+    .result { margin-top: 9px; font-size: 12.5px; line-height: 1.65; padding: 8px 10px; border-radius: 8px; background: #101a2b; border-left: 3px solid var(--line); color: #cbd5e1; }
+    .result.ok { border-left-color: var(--ok); }
+    .result.bad { border-left-color: var(--bad); }
+    .result.warn { border-left-color: var(--warn); }
+    .stream-out {
+      margin-top: 10px; min-height: 96px; max-height: 260px; overflow-y: auto; background: #0a1220;
+      border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font-size: 13px; line-height: 1.8;
+      white-space: pre-wrap; word-break: break-word;
+    }
+    .stream-out .cursor { display: inline-block; width: 7px; height: 15px; background: var(--ai); vertical-align: -2px; animation: blink 1s steps(1) infinite; }
+    @keyframes blink { 50% { opacity: 0; } }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: 8px; margin-top: 10px; }
+    .stat { background: #101a2b; border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; min-width: 0; }
+    .stat b { display: block; font-size: 16px; color: var(--code); font-family: Consolas, monospace; }
+    .stat span { font-size: 11px; color: var(--muted); }
+    .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }
+    table.grid { width: 100%; min-width: 560px; border-collapse: collapse; font-size: 12px; }
+    table.grid th, table.grid td { border: 1px solid var(--line); padding: 6px 8px; text-align: left; word-break: break-word; }
+    table.grid th { background: #16233a; color: #cbd5e1; font-weight: 600; }
+    table.grid td.num { text-align: right; font-family: Consolas, monospace; }
+    table.grid td.mono { font-family: Consolas, monospace; color: #cbd5e1; }
+    .badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11px; background: #24344d; color: #cbd5e1; }
+    .badge.s-ok, .badge.s-applied, .badge.s-inside { background: rgba(52,211,153,.16); color: var(--ok); }
+    .badge.s-missing, .badge.s-low_confidence, .badge.s-review, .badge.s-dropped, .badge.s-degraded { background: rgba(251,191,36,.16); color: var(--warn); }
+    .badge.s-invalid, .badge.s-stopped, .badge.s-bad { background: rgba(248,113,113,.16); color: var(--bad); }
+    .empty { color: var(--muted); font-size: 12px; padding: 8px 4px; }
+    .code-tabs { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+    .code-box {
+      background: #0a1220; border: 1px solid var(--line); border-radius: 10px; padding: 9px 0;
+      overflow-x: auto; min-height: 320px; font-family: Consolas, "Courier New", monospace;
+      font-size: 12px; line-height: 1.65;
+    }
+    .code-line { display: flex; padding: 0 10px; white-space: pre-wrap; word-break: break-all; }
+    .code-line .ln { width: 32px; flex-shrink: 0; color: #51627f; user-select: none; }
+    .code-line.comment-row { color: var(--code); font-size: 11.5px; }
+    .code-line.comment-row .ln { color: transparent; }
+    .code-line.hl-ok { background: rgba(52,211,153,.13); border-left: 3px solid var(--ok); padding-left: 7px; }
+    .code-line.hl-bad { background: rgba(248,113,113,.14); border-left: 3px solid var(--bad); padding-left: 7px; }
+    .code-note { margin-top: 9px; padding: 8px 10px; border-radius: 8px; font-size: 12px; line-height: 1.65; background: #101a2b; border-left: 3px solid var(--brand); color: #cbd5e1; }
+    .timeline { max-height: 300px; overflow-y: auto; font-size: 11.5px; }
+    .ev { display: grid; grid-template-columns: 66px 56px minmax(0, 1fr); gap: 8px; padding: 5px 2px; border-bottom: 1px solid #16233a; line-height: 1.55; }
+    .ev:last-child { border-bottom: none; }
+    .ev .t { color: var(--muted); font-family: Consolas, monospace; }
+    .ev .k { color: var(--code); font-family: Consolas, monospace; }
+    #toast {
+      position: fixed; right: 20px; bottom: 20px; max-width: min(460px, calc(100vw - 40px)); padding: 11px 14px; border-radius: 10px;
+      font-size: 12.5px; line-height: 1.6; display: none; z-index: 20; border: 1px solid var(--line);
+      background: #131c2c; color: var(--text); box-shadow: 0 8px 24px rgba(0,0,0,.35);
+    }
+    #toast.ok { border-color: var(--ok); }
+    #toast.bad { border-color: var(--bad); }
+    #toast .code { font-family: Consolas, monospace; color: var(--code); }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <h1>AI 接入 · 多轮记忆 · SSE 流式 · 结构化抽取</h1>
+  <div class="sub">
+    一页覆盖 M8/M9 的四件事：<b>模型网关抽象</b>（换模型不改业务代码）、<b>会话记忆与滑动窗口</b>（控 token 成本）、
+    <b>SSE 增量流式</b>（含停止生成）、<b>结构化抽取 + 规则校验 + 人工复核</b>。
+    右侧「关键代码锚点」随操作按钮切换，行号直接取自源码。
+  </div>
+  <div class="mode-bar">
+    <span class="mode-badge" id="mode-badge">检测中…</span>
+    <span class="mode-note" id="mode-note">—</span>
+  </div>
+
+  <div class="layout">
+    <div>
+      <div class="panel">
+        <div class="sec-head">
+          <h3>① SSE 流式问答：边生成边显示，可随时停止</h3>
+          <small id="stream-meta">—</small>
+        </div>
+        <div class="controls">
+          <span class="field">问题 <input id="in-message" class="wide" style="min-width:260px" value="用三句话说明什么是 RAG 的混合检索"/></span>
+        </div>
+        <div class="controls">
+          <button id="btn-send">发送（流式）</button>
+          <button class="danger" id="btn-stop" disabled>停止生成</button>
+          <button class="ghost" id="btn-new-session">开新会话</button>
+        </div>
+        <div class="result" id="res-stream">尚未发送。点击「发送」观察逐字出现的回答。</div>
+        <div class="stream-out" id="stream-out"><span class="empty">回答会在这里逐字出现…</span></div>
+      </div>
+
+      <div class="panel">
+        <div class="sec-head">
+        <h3>② 多轮记忆与滑动窗口</h3>
+          <small id="mem-meta">—</small>
+        </div>
+        <div class="controls">
+          <span class="field">窗口轮数
+            <select id="in-window">
+              <option value="2">2 轮（最短，最省钱）</option>
+              <option value="4" selected>4 轮（默认）</option>
+              <option value="8">8 轮（更长，更贵）</option>
+            </select>
+          </span>
+          <button id="btn-rounds">自动聊 3 轮</button>
+          <button class="ghost" id="btn-clear-session">清空本会话</button>
+          <button class="ghost" id="btn-refresh-session">刷新记忆面板</button>
+        </div>
+        <div class="stats" id="mem-stats"></div>
+        <div class="result" id="res-memory">窗口越大 = 携带历史越多 = 越贵也越慢。滑动窗口就是第一个止血点。</div>
+        <div class="table-wrap" style="margin-top:10px">
+          <table class="grid">
+            <thead><tr><th style="width:74px">角色</th><th>内容</th><th style="width:74px">tokens</th><th style="width:92px">本轮去留</th></tr></thead>
+            <tbody id="mem-body"><tr><td colspan="4" class="empty">还没有对话</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="sec-head">
+          <h3>③ 结构化抽取：模型给候选值，规则决定能不能入库</h3>
+          <small id="extract-meta">—</small>
+        </div>
+        <div class="controls">
+          <span class="field">文档类型
+            <select id="in-doc-type">
+              <option value="contract">合同</option>
+              <option value="invoice">发票</option>
+              <option value="resume">简历</option>
+            </select>
+          </span>
+          <button id="btn-extract">抽取并校验</button>
+          <button class="ghost" id="btn-sample">填入样例原文</button>
+        </div>
+        <textarea id="in-doc-text"></textarea>
+        <div class="result" id="res-extract">尚未抽取。合同样例含 >100 万二次复核条款、简历样例含低置信度（0.72）字段，均用来演示「转人工复核」。</div>
+        <div class="table-wrap" style="margin-top:10px">
+          <table class="grid">
+            <thead><tr><th style="width:96px">字段</th><th>抽取值</th><th style="width:76px">置信度</th><th style="width:112px">规则结论</th><th>原因</th></tr></thead>
+            <tbody id="extract-body"><tr><td colspan="5" class="empty">还没有抽取结果</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="sec-head">
+          <h3>④ 超时降级：慢不等于坏，降级不是报错</h3>
+          <small>HTTP 200 + bizCode=AI_TIMEOUT_DEGRADED</small>
+        </div>
+        <div class="controls">
+          <span class="field">模型延迟(ms) <input id="in-delay" type="number" value="2600" min="0" max="3000"/></span>
+          <span class="field">超时阈值(ms) <input id="in-timeout" type="number" value="1500" min="100" max="3000"/></span>
+          <button id="btn-timeout">模拟调用</button>
+          <button class="ghost" id="btn-timeout-ok">正常返回示例</button>
+        </div>
+        <div class="result" id="res-timeout">点击「模拟调用」：延迟大于阈值 → 立刻降级，返回规则答案。</div>
+      </div>
+
+      <div class="panel">
+        <div class="sec-head">
+          <h3>⑤ 执行时间线</h3>
+          <button class="tab" id="btn-events-refresh">刷新</button>
+        </div>
+        <div class="timeline" id="events-list"><div class="empty">加载中…</div></div>
+      </div>
+    </div>
+
+    <aside class="col-code">
+      <div class="panel">
+        <div class="sec-head">
+          <h3>关键代码锚点（随操作 / Tab 切换）</h3>
+          <div>
+            <button class="ghost" id="btn-reset" style="margin-right:6px">重置演示数据</button>
+            <small id="code-file">—</small>
+          </div>
+        </div>
+        <div class="code-tabs" id="code-tabs"></div>
+        <div class="code-box" id="code-box"></div>
+        <div class="code-note" id="code-note"></div>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<div id="toast"></div>
+<script src="code-anchors.js"></script>
+<script>
+  const CODE = window.DEMO_CODE || {};
+  const state = {
+    overview: null,
+    sessionId: 'chat-demo',
+    window: 4,
+    streaming: false,
+    autoRunning: false,
+    es: null,
+    answer: '',
+    events: []
+  };
+
+  const els = {
+    modeBadge: document.getElementById('mode-badge'),
+    modeNote: document.getElementById('mode-note'),
+    streamMeta: document.getElementById('stream-meta'),
+    streamOut: document.getElementById('stream-out'),
+    resStream: document.getElementById('res-stream'),
+    memMeta: document.getElementById('mem-meta'),
+    memStats: document.getElementById('mem-stats'),
+    memBody: document.getElementById('mem-body'),
+    resMemory: document.getElementById('res-memory'),
+    extractMeta: document.getElementById('extract-meta'),
+    extractBody: document.getElementById('extract-body'),
+    resExtract: document.getElementById('res-extract'),
+    resTimeout: document.getElementById('res-timeout'),
+    eventsList: document.getElementById('events-list'),
+    codeTabs: document.getElementById('code-tabs'),
+    codeBox: document.getElementById('code-box'),
+    codeFile: document.getElementById('code-file'),
+    codeNote: document.getElementById('code-note'),
+    toast: document.getElementById('toast'),
+    send: document.getElementById('btn-send'),
+    stop: document.getElementById('btn-stop'),
+    rounds: document.getElementById('btn-rounds'),
+    newSession: document.getElementById('btn-new-session'),
+    clearSession: document.getElementById('btn-clear-session'),
+    reset: document.getElementById('btn-reset')
+  };
+
+  function el(tag, cls, text) {
+    const node = document.createElement(tag);
+    if (cls) { node.className = cls; }
+    if (text !== undefined && text !== null) { node.textContent = String(text); }
+    return node;
+  }
+
+  function badge(value) {
+    return el('span', 'badge s-' + String(value || '').toLowerCase(), value);
+  }
+
+  async function api(path, options) {
+    const opt = options || {};
+    const headers = Object.assign({}, opt.headers || {});
+    if (opt.body) { headers['Content-Type'] = 'application/json'; }
+    const res = await fetch(path, Object.assign({}, opt, { headers }));
+    const text = await res.text();
+    let payload;
+    try { payload = text ? JSON.parse(text) : {}; } catch (e) { payload = { message: text }; }
+    return { ok: res.ok, status: res.status, payload: payload };
+  }
+
+  let toastTimer = null;
+  function toast(title, detail, kind, code) {
+    els.toast.replaceChildren();
+    els.toast.appendChild(el('b', '', title));
+    if (detail) { els.toast.appendChild(el('br')); els.toast.appendChild(document.createTextNode(detail)); }
+    if (code) { els.toast.appendChild(el('br')); els.toast.appendChild(el('span', 'code', code)); }
+    els.toast.className = kind || '';
+    els.toast.style.display = 'block';
+    if (toastTimer) { clearTimeout(toastTimer); }
+    toastTimer = setTimeout(() => { els.toast.style.display = 'none'; }, 7000);
+  }
+
+  function result(id, text, kind) {
+    const node = document.getElementById(id);
+    node.textContent = text;
+    node.className = 'result' + (kind ? ' ' + kind : '');
+  }
+
+  function bizMessage(r) {
+    const biz = r.payload.bizCode ? ' · ' + r.payload.bizCode : '';
+    return 'HTTP ' + r.status + biz + ' · ' + (r.payload.message || '') + ' · traceId ' + (r.payload.traceId || '-');
+  }
+
+  function showCode(key) {
+    const spec = CODE[key];
+    if (!spec) { return; }
+    els.codeFile.textContent = spec.file;
+    els.codeNote.textContent = spec.note;
+    els.codeBox.replaceChildren();
+    spec.lines.forEach(line => {
+      const hl = line.hl === 'ok' ? ' hl-ok' : (line.hl === 'bad' ? ' hl-bad' : '');
+      if (line.c) {
+        const c = el('div', 'code-line comment-row' + hl);
+        c.appendChild(el('span', 'ln', '·'));
+        c.appendChild(el('span', '', line.c));
+        els.codeBox.appendChild(c);
+      }
+      const row = el('div', 'code-line' + hl);
+      row.appendChild(el('span', 'ln', line.n));
+      row.appendChild(el('span', '', line.t));
+      els.codeBox.appendChild(row);
+    });
+    els.codeTabs.querySelectorAll('button').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.code === key);
+    });
+  }
+
+  function renderTabs() {
+    els.codeTabs.replaceChildren();
+    Object.keys(CODE).forEach(key => {
+      const btn = el('button', 'tab', CODE[key].title);
+      btn.type = 'button';
+      btn.dataset.code = key;
+      btn.addEventListener('click', () => showCode(key));
+      els.codeTabs.appendChild(btn);
+    });
+  }
+
+  function renderOverview() {
+    const d = state.overview || {};
+    if (d.mock) {
+      els.modeBadge.textContent = '本地 Mock 模型 · ' + (d.model || 'mock-local');
+      els.modeBadge.className = 'mode-badge';
+    } else {
+      els.modeBadge.textContent = '已配置 Spring AI · ' + (d.model || '-');
+      els.modeBadge.className = 'mode-badge real';
+    }
+    els.modeNote.textContent = d.hint || '';
+  }
+
+  async function loadOverview() {
+    const r = await api('/api/overview');
+    if (r.ok) {
+      state.overview = r.payload.data;
+      renderOverview();
+    } else {
+      els.modeBadge.textContent = '状态读取失败';
+      els.modeNote.textContent = bizMessage(r);
+    }
+  }
+
+  function renderStreamMeta(meta) {
+    const d = meta || {};
+    els.streamMeta.textContent = '携带 ' + (d.carriedTurns || 0) + ' 条历史 · 约 ' + (d.carriedTokens || 0)
+      + ' tokens · 截断 ' + (d.droppedTurns || 0) + ' 条';
+  }
+
+  function updateChatControls() {
+    const busy = state.streaming || state.autoRunning;
+    els.send.disabled = busy;
+    els.rounds.disabled = busy;
+    els.newSession.disabled = busy;
+    els.clearSession.disabled = busy;
+    els.reset.disabled = busy;
+    els.stop.disabled = !state.streaming;
+  }
+
+  function finishStream(kind, text) {
+    state.streaming = false;
+    updateChatControls();
+    if (state.es) {
+      state.es.close();
+      state.es = null;
+    }
+    const cursor = els.streamOut.querySelector('.cursor');
+    if (cursor) { cursor.remove(); }
+    if (kind) { result('res-stream', text, kind); }
+  }
+
+  function appendToken(text) {
+    const empty = els.streamOut.querySelector('.empty');
+    if (empty) { empty.remove(); }
+    let cursor = els.streamOut.querySelector('.cursor');
+    if (!cursor) {
+      cursor = el('span', 'cursor');
+      els.streamOut.appendChild(cursor);
+    }
+    els.streamOut.insertBefore(document.createTextNode(text), cursor);
+    els.streamOut.scrollTop = els.streamOut.scrollHeight;
+  }
+
+  function sendStream(message, keepCodeTab) {
+    return new Promise(resolve => {
+      if (state.streaming) { resolve(false); return; }
+      if (!keepCodeTab) { showCode('stream'); }
+      state.streaming = true;
+      state.answer = '';
+      updateChatControls();
+      els.streamOut.replaceChildren(el('span', 'empty', '连接中…'));
+      result('res-stream', '正在流式生成，注意右侧代码里「取消时必须立刻停」的那一行。', '');
+
+      const url = '/api/chat/stream?sessionId=' + encodeURIComponent(state.sessionId)
+        + '&message=' + encodeURIComponent(message) + '&window=' + state.window;
+      const es = new EventSource(url);
+      state.es = es;
+
+      es.addEventListener('meta', e => {
+        const data = JSON.parse(e.data);
+        renderStreamMeta(data);
+        els.streamOut.replaceChildren();
+      });
+
+      es.addEventListener('token', e => {
+        const data = JSON.parse(e.data);
+        state.answer += data.t;
+        appendToken(data.t);
+      });
+
+      es.addEventListener('done', e => {
+        const data = JSON.parse(e.data);
+        finishStream('ok', '完成：' + data.answer.length + ' 字 · 约 ' + data.tokens + ' tokens · 耗时 '
+          + data.elapsedMs + 'ms · 本轮携带 ' + data.carriedTurns + ' 条历史');
+        loadSession();
+        loadEvents();
+        resolve(true);
+      });
+
+      es.addEventListener('stopped', () => {
+        finishStream('warn', '已停止：半截回答不会写入会话记忆（下次提问不会带上它）。');
+        loadSession();
+        loadEvents();
+        resolve(false);
+      });
+
+      es.addEventListener('error', e => {
+        if (e && e.data) {
+          try {
+            const data = JSON.parse(e.data);
+            finishStream('bad', '生成失败：' + data.bizCode + ' · ' + data.message + ' · traceId ' + data.traceId);
+          } catch (err) {
+            finishStream('bad', '生成失败，请查看服务端日志');
+          }
+        } else if (state.streaming) {
+          finishStream('bad', 'SSE 连接中断（服务未启动或被代理缓冲）。');
+        }
+        resolve(false);
+      });
+
+    });
+  }
+
+  async function stopStream() {
+    if (!state.streaming || els.stop.disabled) { return; }
+    const stream = state.es;
+    els.stop.disabled = true;
+    try {
+      // 先通知服务端，保留 SSE 以接收 stopped 或已经完成的 done。
+      const r = await api('/api/chat/stop?sessionId=' + encodeURIComponent(state.sessionId), { method: 'POST' });
+      if (state.es !== stream || r.ok) { return; }
+      toast('停止失败', bizMessage(r), 'bad');
+    } catch (e) {
+      if (state.es !== stream) { return; }
+      toast('停止失败', '连接暂时不可用，请重试。', 'bad');
+    }
+    els.stop.disabled = false;
+  }
+
+  async function loadSession() {
+    const r = await api('/api/session/' + encodeURIComponent(state.sessionId) + '?window=' + state.window);
+    if (!r.ok) {
+      els.memMeta.textContent = '读取失败';
+      return;
+    }
+    const d = r.payload.data;
+    els.memMeta.textContent = '会话 ' + d.sessionId + ' · 全量 ' + d.totalTurns + ' 条';
+    els.memStats.replaceChildren();
+    const stats = [
+      { label: '全量历史 tokens', value: d.fullTokens },
+      { label: '窗口内 tokens', value: d.windowTokens },
+      { label: '窗口 + 摘要 tokens（仅估算）', value: d.compressedTokens },
+      { label: '被截断条数', value: d.droppedTurns }
+    ];
+    stats.forEach(s => {
+      const box = el('div', 'stat');
+      box.appendChild(el('b', '', s.value));
+      box.appendChild(el('span', '', s.label));
+      els.memStats.appendChild(box);
+    });
+    if (d.summary) {
+      result('res-memory', '本轮请求携带最近 ' + d.windowTurns + ' 条。以下摘要供课堂对比。' + d.summary, 'ok');
+    } else {
+      result('res-memory', '当前还没超过窗口，全量携带。继续聊几轮就能看到截断。', '');
+    }
+
+    els.memBody.replaceChildren();
+    const keepStart = Math.max(0, d.history.length - (d.window || []).length);
+    if (!d.history.length) {
+      const tr = el('tr');
+      const td = el('td', 'empty', '还没有对话，先在上面发一个问题');
+      td.colSpan = 4;
+      tr.appendChild(td);
+      els.memBody.appendChild(tr);
+      return;
+    }
+    d.history.forEach((item, idx) => {
+      const tr = el('tr');
+      const role = el('td');
+      role.appendChild(badge(item.role === 'user' ? 'user' : 'assistant'));
+      tr.appendChild(role);
+      tr.appendChild(el('td', '', item.content));
+      tr.appendChild(el('td', 'num', item.tokens));
+      const inside = idx >= keepStart;
+      const keep = el('td');
+      keep.appendChild(badge(inside ? 'inside' : 'dropped'));
+      keep.appendChild(document.createTextNode(inside ? ' 携带' : ' 截断'));
+      tr.appendChild(keep);
+      els.memBody.appendChild(tr);
+    });
+  }
+
+  async function autoRounds() {
+    if (state.autoRunning || state.streaming) { return; }
+    state.autoRunning = true;
+    updateChatControls();
+    showCode('memory');
+    const prompts = ['先给我一个总览', '第二步具体怎么做', '有什么风险要注意'];
+    try {
+      for (const p of prompts) {
+        if (!await sendStream(p, true)) { return; }
+      }
+      toast('3 轮对话完成', '切换窗口轮数，查看携带的历史和摘要估算。', 'ok');
+    } finally {
+      state.autoRunning = false;
+      updateChatControls();
+    }
+  }
+
+  const SAMPLES = {
+    contract: '采购合同\n甲方：杭州云杉科技有限公司\n乙方：上海青禾供应链有限公司\n合同总价：¥1,280,000.00\n签署日期：2026-11-28\n付款方式：验收后 30 日内电汇。',
+    invoice: '增值税专用发票\n发票号码：03312200000123456789\n销售方：杭州云杉科技有限公司\n价税合计：￥12,800.00\n开票日期：2026/11/30',
+    resume: '姓名：李晨曦\n手机：13800138000\n最高学历：本科\n工作年限：3 年\n技能：Java、Spring Boot、MySQL、Redis'
+  };
+
+  function fillSample() {
+    const type = document.getElementById('in-doc-type').value;
+    document.getElementById('in-doc-text').value = SAMPLES[type] || '';
+    result('res-extract', '已填入「' + type + '」样例，点「抽取并校验」。', '');
+  }
+
+  async function runExtract() {
+    showCode('extract');
+    const docType = document.getElementById('in-doc-type').value;
+    const text = document.getElementById('in-doc-text').value;
+    const r = await api('/api/extract', { method: 'POST', body: JSON.stringify({ docType, text }) });
+    els.extractBody.replaceChildren();
+    if (!r.ok) {
+      result('res-extract', '⛔ 抽取被拒绝：' + bizMessage(r), 'bad');
+      return;
+    }
+    const d = r.payload.data;
+    els.extractMeta.textContent = (d.mode === 'mock' ? '离线 Mock 样例 · ' : 'Spring AI 候选 · ') + d.summary;
+    d.fields.forEach(f => {
+      const tr = el('tr');
+      tr.appendChild(el('td', '', f.label));
+      tr.appendChild(el('td', 'mono', f.value || '—'));
+      tr.appendChild(el('td', 'num', f.confidence ? f.confidence.toFixed(2) : '0.00'));
+      const st = el('td');
+      st.appendChild(badge(f.status));
+      tr.appendChild(st);
+      tr.appendChild(el('td', '', f.reason || '—'));
+      els.extractBody.appendChild(tr);
+    });
+    result('res-extract', d.reviewRequired
+      ? '转入人工复核：' + d.reviewReasons.join('；') + '。模型输出只是候选值，没过规则就不许入库。'
+      : '全部字段通过规则，可以进入下游审批；仍然保留 traceId 供审计。',
+    d.reviewRequired ? 'warn' : 'ok');
+  }
+
+  async function runTimeout(delayMs, timeoutMs) {
+    showCode('degrade');
+    const r = await api('/api/timeout-demo', { method: 'POST', body: JSON.stringify({ delayMs, timeoutMs }) });
+    if (!r.ok) {
+      result('res-timeout', '⛔ 调用被拒绝：' + bizMessage(r), 'bad');
+      return;
+    }
+    const d = r.payload.data;
+    if (d.degraded) {
+      result('res-timeout', '⚠ 已降级（' + d.bizCode + '）：' + d.answer + ' 耗时 ' + d.elapsedMs
+        + 'ms，未超过等待上限。bizCode 是给监控用的，不是给用户看的红色报错。', 'warn');
+    } else {
+      result('res-timeout', '✅ 正常返回：' + d.answer + ' 耗时 ' + d.elapsedMs + 'ms。', 'ok');
+    }
+    loadEvents();
+  }
+
+  function renderEvents() {
+    els.eventsList.replaceChildren();
+    if (!state.events.length) {
+      els.eventsList.appendChild(el('div', 'empty', '还没有事件，先做一次操作'));
+      return;
+    }
+    state.events.forEach(ev => {
+      const row = el('div', 'ev');
+      row.appendChild(el('div', 't', ev.time));
+      row.appendChild(el('div', 'k', ev.kind));
+      const d = el('div', '');
+      d.appendChild(badge(ev.result));
+      d.appendChild(document.createTextNode(' ' + ev.detail));
+      row.appendChild(d);
+      els.eventsList.appendChild(row);
+    });
+  }
+
+  async function loadEvents() {
+    const r = await api('/api/events?limit=30');
+    if (r.ok) {
+      state.events = r.payload.data || [];
+      renderEvents();
+    }
+  }
+
+  document.getElementById('in-window').addEventListener('change', async e => {
+    state.window = Number(e.target.value);
+    await loadSession();
+    result('res-memory', '窗口已切到 ' + state.window + ' 轮：下一次提问只会携带最近 '
+      + (state.window * 2) + ' 条历史。', '');
+  });
+
+  els.send.addEventListener('click', () => {
+    const msg = document.getElementById('in-message').value.trim();
+    if (!msg) {
+      result('res-stream', '请先输入问题。', 'bad');
+      return;
+    }
+    sendStream(msg);
+  });
+
+  els.stop.addEventListener('click', stopStream);
+
+  els.newSession.addEventListener('click', async () => {
+    state.sessionId = 'chat-' + Date.now().toString().slice(-6);
+    state.answer = '';
+    els.streamOut.replaceChildren(el('span', 'empty', '新会话已开始，历史已清空。'));
+    result('res-stream', '新会话 ' + state.sessionId + '：上下文从 0 开始，用来对比「带记忆」和「不带记忆」。', '');
+    await loadSession();
+  });
+
+  els.rounds.addEventListener('click', autoRounds);
+
+  els.clearSession.addEventListener('click', async () => {
+    const r = await api('/api/session/' + encodeURIComponent(state.sessionId) + '/clear', { method: 'POST' });
+    if (r.ok) {
+      toast('会话已清空', '记忆归零，下一次提问不再携带历史', 'ok');
+    } else {
+      toast('清空失败', bizMessage(r), 'bad');
+    }
+    await loadSession();
+  });
+
+  document.getElementById('btn-refresh-session').addEventListener('click', loadSession);
+  document.getElementById('btn-extract').addEventListener('click', runExtract);
+  document.getElementById('btn-sample').addEventListener('click', fillSample);
+
+  document.getElementById('in-doc-type').addEventListener('change', fillSample);
+
+  document.getElementById('btn-timeout').addEventListener('click', () => {
+    runTimeout(Number(document.getElementById('in-delay').value), Number(document.getElementById('in-timeout').value));
+  });
+
+  document.getElementById('btn-timeout-ok').addEventListener('click', () => {
+    runTimeout(400, 1500);
+  });
+
+  document.getElementById('btn-events-refresh').addEventListener('click', loadEvents);
+
+  els.reset.addEventListener('click', async () => {
+    const r = await api('/api/reset', { method: 'POST' });
+    if (r.ok) {
+      toast('演示数据已重置', '会话记忆与事件时间线已清空，模型模式 ' + r.payload.data.mode, 'ok');
+      els.streamOut.replaceChildren(el('span', 'empty', '回答会在这里逐字出现…'));
+      els.extractBody.replaceChildren();
+      const tr = el('tr');
+      const td = el('td', 'empty', '还没有抽取结果');
+      td.colSpan = 5;
+      tr.appendChild(td);
+      els.extractBody.appendChild(tr);
+      result('res-stream', '尚未发送。点击「发送」观察逐字出现的回答。', '');
+      result('res-extract', '尚未抽取。', '');
+    } else {
+      toast('重置失败', r.payload.message || '', 'bad');
+    }
+    await loadSession();
+    await loadEvents();
+    await loadOverview();
+  });
+
+  (async function init() {
+    renderTabs();
+    if (Object.keys(CODE).length) { showCode(Object.keys(CODE)[0]); }
+    fillSample();
+    await loadOverview();
+    await loadSession();
+    await loadEvents();
+  })();
+</script>
+</body>
+</html>

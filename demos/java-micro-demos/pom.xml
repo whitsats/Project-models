@@ -25,6 +25,8 @@
     <module>d03-idempotency-mq</module>
     <module>d04-redis-consistency</module>
     <module>d05-deep-paging-export</module>
+    <module>d06-spring-ai-sse-mem</module>
+    <module>d07-rag-citation-acl</module>
   </modules>
 
   <properties>

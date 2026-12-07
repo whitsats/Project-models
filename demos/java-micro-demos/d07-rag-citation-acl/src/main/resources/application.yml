@@ -1,0 +1,28 @@
+server:
+  # 课堂演示实例仅绑定本机
+  address: 127.0.0.1
+  port: 18087
+
+spring:
+  application:
+    name: d07-rag-citation-acl
+  mvc:
+    async:
+      request-timeout: 60000
+
+demo:
+  rag:
+    # 每路召回取前 N 条再融合：向量 5 + BM25 5 → RRF → 精排 3
+    top-k: 5
+    final-k: 3
+    # RRF 公式里的平滑常数：score = Σ 1 / (rrf-k + rank)
+    rrf-k: 60
+    # 向量相似度下限：低于它视为噪声，避免「随便一段话」被当成证据
+    min-vector-score: 0.15
+
+logging:
+  level:
+    root: INFO
+    com.example.rag: INFO
+  pattern:
+    console: "%d{HH:mm:ss.SSS} %-5level [%X{traceId:-}] %-42.42logger{40} : %msg%n"

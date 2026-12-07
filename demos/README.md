@@ -34,13 +34,13 @@ demos/
 | `D3` | `java-micro-demos/d03-idempotency-mq` | `M5` | Java | 小 | ✅ 已定稿（Gate 3B 通过） |
 | `D4` | `java-micro-demos/d04-redis-consistency` | `M6` | Java | 小 | ✅ 已定稿（Gate 3B 通过） |
 | `D5` | `java-micro-demos/d05-deep-paging-export` | `M7` | Java | 小 | ✅ 已定稿（Gate 3B 通过） |
-| `D6` | `java-micro-demos/d06-spring-ai-sse-mem` | `M8`+`M9` | Java | 小 | 待开发 |
-| `D7` | `java-micro-demos/d07-rag-citation-acl` | `M10`+`M11` | Java | 中 | 待开发 |
-| `D8` | `python-micro-demos/d08_hybrid_eval` | `M10`+`M14` | Python | 小 | 待开发 |
+| `D6` | `java-micro-demos/d06-spring-ai-sse-mem` | `M8`+`M9` | Java | 小 | ✅ 已定稿（Batch C 交付，`18086`，待 `Gate 3C` 抽审） |
+| `D7` | `java-micro-demos/d07-rag-citation-acl` | `M10`+`M11` | Java | 中 | ✅ 已定稿（Batch C 交付，`18087`，待 `Gate 3C` 抽审） |
+| `D8` | `python-micro-demos/d08_hybrid_eval` | `M10`+`M14` | Python | 小 | ✅ 已定稿（Batch C 交付，`18088`，待 `Gate 3C` 抽审） |
 | `D9` | `java-micro-demos/d09-tool-mcp-query` | `M12` | Java | 小 | 待开发 |
 | `D10` | `python-micro-demos/d10_langgraph_agent` | `M13` | Python | 小 | 待开发 |
 
 ## 安全与验证硬标准
 
-- 所有密钥统一走 `.env` / 环境变量，严禁明文入库。
+- 所有密钥统一走 `.env` / 环境变量，严禁明文入库。D6 读取 `demos/.env`。无有效配置时使用离线 Mock，填写 `OPENAI_API_KEY`、`OPENAI_BASE_URL`、`OPENAI_CHAT_MODEL` 后用 Spring AI 调用模型。Base URL 保留服务的版本前缀，如 `/v1`。
 - 每个微 Demo 交付前必须实测编译、启动并跑通演示步骤，演示网页**标配同屏关键代码展示面板**（随按钮/模式联动切换并高亮核心语句，**逐行配大白话中文注释**，标注真实源码文件名与行号，无需切 IDE 即可授课）。

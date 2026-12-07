@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <link rel="icon" href="data:,"/>
+  <title>D8 混合检索三列对比 · 20 题评测</title>
+  <style>
+    :root {
+      --bg: #0f172a; --panel: #1b2437; --line: #2c3a52;
+      --text: #e6edf7; --muted: #93a3bd; --ok: #34d399; --bad: #f87171; --warn: #fbbf24;
+      --brand: #60a5fa; --code: #7dd3fc; --ai: #c084fc;
+    }
+    * { box-sizing: border-box; }
+    html, body { max-width: 100%; }
+    body {
+      margin: 0; padding: 22px 18px 48px; background: var(--bg); color: var(--text);
+      font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+      overflow-x: hidden;
+    }
+    .wrap { max-width: 1360px; margin: 0 auto; }
+    h1 { font-size: 21px; margin: 0 0 6px; }
+    .sub { color: var(--muted); font-size: 12.5px; line-height: 1.75; margin-bottom: 12px; }
+    .sub code, .hint code, .result code { font-family: Consolas, monospace; color: var(--code); }
+    .mode-bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
+    .mode-badge {
+      display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px; border-radius: 999px;
+      font-size: 11.5px; font-weight: 700; background: rgba(251,191,36,.14); color: var(--warn);
+      border: 1px solid rgba(251,191,36,.4);
+    }
+    .mode-note { font-size: 11.5px; color: var(--muted); }
+    .layout { display: grid; grid-template-columns: minmax(0, 1.32fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+    .layout > * { min-width: 0; }
+    @media (max-width: 1080px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+    .col-code { position: sticky; top: 14px; }
+    @media (max-width: 1080px) { .col-code { position: static; } }
+    .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 15px 16px; margin-bottom: 13px; min-width: 0; }
+    .sec-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+    .sec-head h3 { margin: 0; font-size: 13.5px; }
+    .sec-head small { color: var(--muted); font-size: 11.5px; font-family: Consolas, monospace; }
+    .hint { color: var(--muted); font-size: 11.5px; line-height: 1.7; margin-top: 9px; }
+    .field { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+    .field input, .field select {
+      padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: #101a2b;
+      color: var(--text); font-size: 12.5px; font-family: Consolas, monospace; min-width: 84px; max-width: 100%;
+    }
+    .field input.wide { min-width: 240px; flex: 1 1 240px; }
+    .controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+    button { cursor: pointer; border: none; border-radius: 8px; padding: 7px 12px; font-size: 12.5px; font-weight: 600; color: #08131f; background: var(--brand); }
+    button:hover:not(:disabled) { filter: brightness(1.1); }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    button.ok { background: var(--ok); }
+    button.danger { background: var(--bad); }
+    button.ghost { background: #24344d; color: #dbe4f0; }
+    button.tab { background: #101a2b; color: var(--muted); border: 1px solid var(--line); font-weight: 500; }
+    button.tab.active { background: #1e3a5f; color: #fff; border-color: var(--brand); }
+    button.chip-btn { background: #101a2b; color: #cbd5e1; border: 1px solid var(--line); font-weight: 500; font-size: 11.5px; }
+    .result { margin-top: 9px; font-size: 12.5px; line-height: 1.65; padding: 8px 10px; border-radius: 8px; background: #101a2b; border-left: 3px solid var(--line); color: #cbd5e1; }
+    .result.ok { border-left-color: var(--ok); }
+    .result.bad { border-left-color: var(--bad); }
+    .result.warn { border-left-color: var(--warn); }
+    .cols3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+    @media (max-width: 860px) { .cols3 { grid-template-columns: minmax(0, 1fr); } }
+    .col { background: #101a2b; border: 1px solid var(--line); border-radius: 10px; padding: 10px; min-width: 0; }
+    .col h4 { margin: 0 0 8px; font-size: 12.5px; display: flex; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+    .col h4 span { font-family: Consolas, monospace; font-size: 11px; color: var(--muted); font-weight: 400; }
+    .rank-row { display: grid; grid-template-columns: 20px minmax(0,1fr) 52px; gap: 6px; padding: 5px 0; border-bottom: 1px solid #16233a; font-size: 11.5px; line-height: 1.5; }
+    .rank-row:last-child { border-bottom: none; }
+    .rank-row .r { font-family: Consolas, monospace; color: var(--ai); }
+    .rank-row .t { word-break: break-word; }
+    .rank-row .s { text-align: right; font-family: Consolas, monospace; color: var(--code); }
+    .rank-row.gold { background: rgba(52,211,153,.10); border-radius: 5px; }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: 8px; margin-top: 10px; }
+    .stat { background: #101a2b; border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; min-width: 0; }
+    .stat b { display: block; font-size: 16px; color: var(--code); font-family: Consolas, monospace; }
+    .stat span { font-size: 11px; color: var(--muted); }
+    .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }
+    table.grid { width: 100%; min-width: 600px; border-collapse: collapse; font-size: 12px; }
+    table.grid th, table.grid td { border: 1px solid var(--line); padding: 6px 8px; text-align: left; word-break: break-word; }
+    table.grid th { background: #16233a; color: #cbd5e1; font-weight: 600; }
+    table.grid td.num { text-align: right; font-family: Consolas, monospace; }
+    table.grid td.mono { font-family: Consolas, monospace; color: #cbd5e1; }
+    .badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11px; background: #24344d; color: #cbd5e1; }
+    .badge.s-ok, .badge.s-hit { background: rgba(52,211,153,.16); color: var(--ok); }
+    .badge.s-miss, .badge.s-refused { background: rgba(248,113,113,.16); color: var(--bad); }
+    .badge.s-refuse-ok { background: rgba(251,191,36,.16); color: var(--warn); }
+    .empty { color: var(--muted); font-size: 12px; padding: 8px 4px; }
+    .code-tabs { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+    .code-box {
+      background: #0a1220; border: 1px solid var(--line); border-radius: 10px; padding: 9px 0;
+      overflow-x: auto; min-height: 320px; font-family: Consolas, "Courier New", monospace;
+      font-size: 12px; line-height: 1.65;
+    }
+    .code-line { display: flex; padding: 0 10px; white-space: pre-wrap; word-break: break-all; }
+    .code-line .ln { width: 32px; flex-shrink: 0; color: #51627f; user-select: none; }
+    .code-line.comment-row { color: var(--code); font-size: 11.5px; }
+    .code-line.comment-row .ln { color: transparent; }
+    .code-line.hl-ok { background: rgba(52,211,153,.13); border-left: 3px solid var(--ok); padding-left: 7px; }
+    .code-line.hl-bad { background: rgba(248,113,113,.14); border-left: 3px solid var(--bad); padding-left: 7px; }
+    .code-note { margin-top: 9px; padding: 8px 10px; border-radius: 8px; font-size: 12px; line-height: 1.65; background: #101a2b; border-left: 3px solid var(--brand); color: #cbd5e1; }
+    #toast {
+      position: fixed; right: 20px; bottom: 20px; max-width: min(460px, calc(100vw - 40px)); padding: 11px 14px; border-radius: 10px;
+      font-size: 12.5px; line-height: 1.6; display: none; z-index: 20; border: 1px solid var(--line);
+      background: #131c2c; color: var(--text); box-shadow: 0 8px 24px rgba(0,0,0,.35);
+    }
+    #toast.ok { border-color: var(--ok); }
+    #toast.bad { border-color: var(--bad); }
+    #toast .code { font-family: Consolas, monospace; color: var(--code); }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <h1>混合检索三列对比 · 20 题评测小台</h1>
+  <div class="sub">
+    Tab ① 同一个问题，<b>纯向量 / 纯 BM25 / 混合 + RRF</b> 三列同时看：谁召回得多、谁把正确文档排在第几；
+    Tab ② 一键跑 20 题（16 道可回答 + 4 道应拒答），输出 <b>Recall@5 / 引用率 / 拒答率</b>。
+    右侧代码锚点随操作切换，行号取自 <code>d08_hybrid_eval/app.py</code>。
+  </div>
+  <div class="mode-bar">
+    <span class="mode-badge">离线 Mock 向量 · 无需 API Key</span>
+    <span class="mode-note" id="mode-note">—</span>
+  </div>
+
+  <div class="layout">
+    <div>
+      <div class="panel">
+        <div class="sec-head">
+          <h3>① 三列对比：向量 / BM25 / 混合+RRF</h3>
+          <small id="search-meta">—</small>
+        </div>
+        <div class="controls">
+          <span class="field">问题 <input id="in-query" class="wide" value="一线城市差旅住宿上限是多少"/></span>
+          <button id="btn-search">检索</button>
+        </div>
+        <div class="controls" id="presets"></div>
+        <div class="result" id="res-search">点「检索」查看三列结果；绿色行代表该列的 Top-5 里包含正确文档（评测集里已知答案）。</div>
+        <div class="cols3" id="columns"></div>
+      </div>
+
+      <div class="panel">
+        <div class="sec-head">
+          <h3>② 20 题离线评测</h3>
+          <small id="eval-meta">—</small>
+        </div>
+        <div class="controls">
+          <button class="ok" id="btn-eval">一键跑 20 题</button>
+          <span class="hint">评测集：16 道可回答 + 4 道应拒答；指标定义在右侧代码第 ⑤ 个 Tab</span>
+        </div>
+        <div class="stats" id="eval-stats"></div>
+        <div class="result" id="res-eval">尚未评测。点「一键跑 20 题」，重点看三列 Recall@5 的差异，以及拒答率是否 100%。</div>
+        <div class="table-wrap" style="margin-top:10px">
+          <table class="grid">
+            <thead><tr><th style="width:48px">题号</th><th>问题</th><th style="width:88px">正确文档</th><th style="width:120px">混合 Top-1</th><th style="width:78px">Recall@5</th><th style="width:88px">是否拒答</th></tr></thead>
+            <tbody id="eval-body"><tr><td colspan="6" class="empty">还没有评测结果</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <aside class="col-code">
+      <div class="panel">
+        <div class="sec-head">
+          <h3>关键代码锚点（随操作 / Tab 切换）</h3>
+          <div>
+            <button class="ghost" id="btn-reset" style="margin-right:6px">重置演示数据</button>
+            <small id="code-file">—</small>
+          </div>
+        </div>
+        <div class="code-tabs" id="code-tabs"></div>
+        <div class="code-box" id="code-box"></div>
+        <div class="code-note" id="code-note"></div>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<div id="toast"></div>
+<script src="code-anchors.js"></script>
+<script>
+  const CODE = window.DEMO_CODE || {};
+  const state = { overview: null, last: null, evalResult: null, gold: {} };
+
+  const els = {
+    modeNote: document.getElementById('mode-note'),
+    query: document.getElementById('in-query'),
+    presets: document.getElementById('presets'),
+    searchMeta: document.getElementById('search-meta'),
+    resSearch: document.getElementById('res-search'),
+    columns: document.getElementById('columns'),
+    evalMeta: document.getElementById('eval-meta'),
+    evalStats: document.getElementById('eval-stats'),
+    evalBody: document.getElementById('eval-body'),
+    resEval: document.getElementById('res-eval'),
+    codeTabs: document.getElementById('code-tabs'),
+    codeBox: document.getElementById('code-box'),
+    codeFile: document.getElementById('code-file'),
+    codeNote: document.getElementById('code-note'),
+    toast: document.getElementById('toast')
+  };
+
+  function el(tag, cls, text) {
+    const node = document.createElement(tag);
+    if (cls) { node.className = cls; }
+    if (text !== undefined && text !== null) { node.textContent = String(text); }
+    return node;
+  }
+
+  function badge(value, cls) {
+    return el('span', 'badge ' + (cls || ''), value);
+  }
+
+  async function api(path, options) {
+    const opt = options || {};
+    const headers = Object.assign({}, opt.headers || {});
+    if (opt.body) { headers['Content-Type'] = 'application/json'; }
+    const res = await fetch(path, Object.assign({}, opt, { headers }));
+    const text = await res.text();
+    let payload;
+    try { payload = text ? JSON.parse(text) : {}; } catch (e) { payload = { message: text }; }
+    return { ok: res.ok, status: res.status, payload: payload };
+  }
+
+  let toastTimer = null;
+  function toast(title, detail, kind, code) {
+    els.toast.replaceChildren();
+    els.toast.appendChild(el('b', '', title));
+    if (detail) { els.toast.appendChild(el('br')); els.toast.appendChild(document.createTextNode(detail)); }
+    if (code) { els.toast.appendChild(el('br')); els.toast.appendChild(el('span', 'code', code)); }
+    els.toast.className = kind || '';
+    els.toast.style.display = 'block';
+    if (toastTimer) { clearTimeout(toastTimer); }
+    toastTimer = setTimeout(() => { els.toast.style.display = 'none'; }, 7000);
+  }
+
+  function result(id, text, kind) {
+    const node = document.getElementById(id);
+    node.textContent = text;
+    node.className = 'result' + (kind ? ' ' + kind : '');
+  }
+
+  function bizMessage(r) {
+    const biz = r.payload.bizCode ? ' · ' + r.payload.bizCode : '';
+    return 'HTTP ' + r.status + biz + ' · ' + (r.payload.message || '') + ' · traceId ' + (r.payload.traceId || '-');
+  }
+
+  function showCode(key) {
+    const spec = CODE[key];
+    if (!spec) { return; }
+    els.codeFile.textContent = spec.file;
+    els.codeNote.textContent = spec.note;
+    els.codeBox.replaceChildren();
+    spec.lines.forEach(line => {
+      const hl = line.hl === 'ok' ? ' hl-ok' : (line.hl === 'bad' ? ' hl-bad' : '');
+      if (line.c) {
+        const c = el('div', 'code-line comment-row' + hl);
+        c.appendChild(el('span', 'ln', '·'));
+        c.appendChild(el('span', '', line.c));
+        els.codeBox.appendChild(c);
+      }
+      const row = el('div', 'code-line' + hl);
+      row.appendChild(el('span', 'ln', line.n));
+      row.appendChild(el('span', '', line.t));
+      els.codeBox.appendChild(row);
+    });
+    els.codeTabs.querySelectorAll('button').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.code === key);
+    });
+  }
+
+  function renderTabs() {
+    els.codeTabs.replaceChildren();
+    Object.keys(CODE).forEach(key => {
+      const btn = el('button', 'tab', CODE[key].title);
+      btn.type = 'button';
+      btn.dataset.code = key;
+      btn.addEventListener('click', () => showCode(key));
+      els.codeTabs.appendChild(btn);
+    });
+  }
+
+  async function loadOverview() {
+    const r = await api('/api/overview');
+    if (!r.ok) {
+      els.modeNote.textContent = bizMessage(r);
+      return;
+    }
+    state.overview = r.payload.data;
+    const d = state.overview;
+    els.modeNote.textContent = '文档 ' + d.docs + ' 篇 · 评测 ' + d.questions + ' 题 · ' + d.embedding
+      + ' · 向量阈值 ' + d.minVectorScore + ' · RRF k=' + d.rrfK;
+  }
+
+  function renderPresets() {
+    const presets = [
+      '一线城市差旅住宿上限是多少',
+      '单笔 2 万元费用由谁审批',
+      '发布前需要完成哪些验证',
+      'P0 故障多长时间内响应',
+      '年终奖发放比例是多少'
+    ];
+    els.presets.replaceChildren();
+    presets.forEach(q => {
+      const btn = el('button', 'chip-btn', q);
+      btn.type = 'button';
+      btn.addEventListener('click', () => {
+        els.query.value = q;
+        runSearch();
+      });
+      els.presets.appendChild(btn);
+    });
+  }
+
+  function renderColumns(d) {
+    const labels = [
+      { key: 'vector', title: '纯向量', sub: '余弦相似度' },
+      { key: 'bm25', title: '纯 BM25', sub: '关键词 / IDF' },
+      { key: 'hybrid', title: '混合 + RRF', sub: '1/(60+rank)' }
+    ];
+    els.columns.replaceChildren();
+    labels.forEach(label => {
+      const col = el('div', 'col');
+      const head = el('h4');
+      head.appendChild(el('span', '', label.title));
+      head.appendChild(el('span', '', label.sub));
+      col.appendChild(head);
+      const rows = (d.columns && d.columns[label.key]) || [];
+      if (!rows.length) {
+        col.appendChild(el('div', 'empty', '没有结果（可能全部低于阈值）'));
+      }
+      const gold = d.gold || [];
+      rows.forEach(row => {
+        const line = el('div', 'rank-row' + (gold.indexOf(row.docId) >= 0 ? ' gold' : ''));
+        line.appendChild(el('span', 'r', row.rank));
+        line.appendChild(el('span', 't', row.title));
+        line.appendChild(el('span', 's', row.score));
+        col.appendChild(line);
+      });
+      els.columns.appendChild(col);
+    });
+  }
+
+  async function runSearch() {
+    showCode('tokenize');
+    const q = els.query.value.trim();
+    if (!q) {
+      result('res-search', '请先输入问题。', 'bad');
+      return;
+    }
+    const r = await api('/api/search?q=' + encodeURIComponent(q));
+    if (!r.ok) {
+      result('res-search', '⛔ 检索失败：' + bizMessage(r), 'bad');
+      return;
+    }
+    state.last = r.payload.data;
+    renderColumns(state.last);
+    els.searchMeta.textContent = '耗时 ' + state.last.elapsedMs + 'ms · 三列各取 Top-5';
+    const gold = state.last.gold;
+    result('res-search', gold && gold.length
+      ? '正确文档：' + gold.join('、') + '。绿色行表示这一列把正确文档放进了 Top-5。'
+      : '这个问题不在评测集内，没有标注正确文档；可以对照三列结果自己判断谁更靠谱。', '');
+  }
+
+  function renderEval(d) {
+    els.evalMeta.textContent = d.questions + ' 题 · 耗时 ' + d.elapsedMs + 'ms';
+    els.evalStats.replaceChildren();
+    const modes = d.modes || {};
+    const order = [
+      { key: 'vector', label: '纯向量 Recall@5' },
+      { key: 'bm25', label: '纯 BM25 Recall@5' },
+      { key: 'hybrid', label: '混合 Recall@5' }
+    ];
+    order.forEach(item => {
+      const box = el('div', 'stat');
+      const v = modes[item.key] ? modes[item.key].recall5 : 0;
+      box.appendChild(el('b', '', (v * 100).toFixed(1) + '%'));
+      box.appendChild(el('span', '', item.label));
+      els.evalStats.appendChild(box);
+    });
+    const h = modes.hybrid || {};
+    [
+      { label: '混合 引用率', value: (h.citationRate * 100).toFixed(1) + '%' },
+      { label: '混合 拒答率', value: (h.refusalRate * 100).toFixed(1) + '%' },
+      { label: '可回答 / 应拒答', value: h.answerable + ' / ' + h.unanswerable }
+    ].forEach(item => {
+      const box = el('div', 'stat');
+      box.appendChild(el('b', '', item.value));
+      box.appendChild(el('span', '', item.label));
+      els.evalStats.appendChild(box);
+    });
+
+    els.evalBody.replaceChildren();
+    (d.rows || []).forEach(row => {
+      const tr = el('tr');
+      tr.appendChild(el('td', 'num', row.id));
+      tr.appendChild(el('td', '', row.query));
+      tr.appendChild(el('td', 'mono', (row.gold || []).join('、') || '（应拒答）'));
+      tr.appendChild(el('td', 'mono', (row.top || [])[0] || '—'));
+      const recall = el('td');
+      if (row.recall5 === null) {
+        recall.appendChild(badge('—'));
+      } else {
+        recall.appendChild(badge(row.recall5 ? 'HIT' : 'MISS', row.recall5 ? 's-hit' : 's-miss'));
+      }
+      tr.appendChild(recall);
+      const refused = el('td');
+      if (row.expectRefusal) {
+        refused.appendChild(badge(row.refused ? '正确拒答' : '未拒答', row.refused ? 's-refuse-ok' : 's-miss'));
+      } else {
+        refused.appendChild(badge(row.refused ? '误拒答' : '正常回答', row.refused ? 's-refused' : 's-ok'));
+      }
+      tr.appendChild(refused);
+      els.evalBody.appendChild(tr);
+    });
+    result('res-eval', '混合模式 Recall@5 ' + ((h.recall5 || 0) * 100).toFixed(1) + '%，引用率 '
+      + ((h.citationRate || 0) * 100).toFixed(1) + '%，拒答率 ' + ((h.refusalRate || 0) * 100).toFixed(1)
+      + '%。纯向量因阈值过滤掉弱匹配，Recall@5 明显更低——这正是需要混合检索的原因。', 'ok');
+  }
+
+  async function runEval() {
+    showCode('eval');
+    const r = await api('/api/eval', { method: 'POST', body: JSON.stringify({}) });
+    if (!r.ok) {
+      result('res-eval', '⛔ 评测失败：' + bizMessage(r), 'bad');
+      return;
+    }
+    state.evalResult = r.payload.data;
+    renderEval(state.evalResult);
+    toast('20 题评测完成', '混合 Recall@5 ' + ((state.evalResult.modes.hybrid.recall5 * 100).toFixed(1)) + '%', 'ok');
+  }
+
+  document.getElementById('btn-search').addEventListener('click', runSearch);
+  document.getElementById('btn-eval').addEventListener('click', runEval);
+  document.getElementById('btn-reset').addEventListener('click', async () => {
+    const r = await api('/api/reset', { method: 'POST' });
+    if (r.ok) {
+      toast('演示数据已重置', '评测缓存已清空；语料 ' + r.payload.data.docs + ' 篇 / 题目 '
+        + r.payload.data.questions + ' 道保持不变', 'ok');
+      state.evalResult = null;
+      els.evalStats.replaceChildren();
+      els.evalBody.replaceChildren();
+      const tr = el('tr');
+      const td = el('td', 'empty', '还没有评测结果');
+      td.colSpan = 6;
+      tr.appendChild(td);
+      els.evalBody.appendChild(tr);
+      result('res-eval', '尚未评测。点「一键跑 20 题」。', '');
+    } else {
+      toast('重置失败', r.payload.message || '', 'bad');
+    }
+  });
+
+  (async function init() {
+    renderTabs();
+    if (Object.keys(CODE).length) { showCode(Object.keys(CODE)[0]); }
+    renderPresets();
+    await loadOverview();
+    await runSearch();
+  })();
+</script>
+</body>
+</html>

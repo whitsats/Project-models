@@ -1,0 +1,37 @@
+server:
+  # 课堂演示实例仅绑定本机，避免局域网他人直连演示接口或触发重置
+  address: 127.0.0.1
+  port: 18086
+
+spring:
+  config:
+    import:
+      - "optional:file:./demos/.env[.properties]"
+      - "optional:file:../../.env[.properties]"
+      - "optional:file:./.env[.properties]"
+  application:
+    name: d06-spring-ai-sse-mem
+  mvc:
+    async:
+      # SSE 长连接：给足 60 秒，超时由页面「停止生成」主动断开
+      request-timeout: 60000
+
+demo:
+  ai:
+    # ---------- 模型网关：零密钥默认离线 Mock，配置 .env 后直连 OpenAI 兼容接口 ----------
+    # 只认这三项：base-url / api-key / model。官方、通义、DeepSeek、Ollama(vLLM) 都走同一协议。
+    base-url: ${OPENAI_BASE_URL:http://127.0.0.1:11434/v1}
+    api-key: ${OPENAI_API_KEY:}
+    model: ${OPENAI_CHAT_MODEL:mock-local}
+    # 模型非流式读超时 / 流式片段等待上限（毫秒）
+    timeout-ms: ${OPENAI_TIMEOUT_MS:3000}
+    # 默认滑动窗口保留的轮数（1 轮 = 用户 + 助手各一条）
+    window-size: 4
+
+logging:
+  level:
+    root: INFO
+    com.example.ai: INFO
+  pattern:
+    # %X{traceId:-} 打印 MDC 里的链路号，和响应体里的 traceId 是同一个
+    console: "%d{HH:mm:ss.SSS} %-5level [%X{traceId:-}] %-42.42logger{40} : %msg%n"

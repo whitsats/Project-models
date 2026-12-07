@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <link rel="icon" href="data:,"/>
+  <title>D7 企业 RAG · 检索前权限 · 混合检索 · 引用溯源</title>
+  <style>
+    :root {
+      --bg: #0f172a; --panel: #1b2437; --line: #2c3a52;
+      --text: #e6edf7; --muted: #93a3bd; --ok: #34d399; --bad: #f87171; --warn: #fbbf24;
+      --brand: #60a5fa; --code: #7dd3fc; --ai: #c084fc;
+    }
+    * { box-sizing: border-box; }
+    html, body { max-width: 100%; }
+    body {
+      margin: 0; padding: 22px 18px 48px; background: var(--bg); color: var(--text);
+      font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+      overflow-x: hidden;
+    }
+    .wrap { max-width: 1360px; margin: 0 auto; }
+    h1 { font-size: 21px; margin: 0 0 6px; }
+    .sub { color: var(--muted); font-size: 12.5px; line-height: 1.75; margin-bottom: 12px; }
+    .sub code, .hint code, .result code { font-family: Consolas, monospace; color: var(--code); }
+    .mode-bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
+    .mode-badge {
+      display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px; border-radius: 999px;
+      font-size: 11.5px; font-weight: 700; background: rgba(96,165,250,.14); color: var(--brand);
+      border: 1px solid rgba(96,165,250,.4);
+    }
+    .mode-badge.offline { background: rgba(251,191,36,.14); color: var(--warn); border-color: rgba(251,191,36,.4); }
+    .mode-note { font-size: 11.5px; color: var(--muted); }
+    .layout { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+    .layout > * { min-width: 0; }
+    @media (max-width: 1080px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+    .col-code { position: sticky; top: 14px; }
+    @media (max-width: 1080px) { .col-code { position: static; } }
+    .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 15px 16px; margin-bottom: 13px; min-width: 0; }
+    .sec-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+    .sec-head h3 { margin: 0; font-size: 13.5px; }
+    .sec-head small { color: var(--muted); font-size: 11.5px; font-family: Consolas, monospace; }
+    .hint { color: var(--muted); font-size: 11.5px; line-height: 1.7; margin-top: 9px; }
+    .field { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+    .field input, .field select {
+      padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: #101a2b;
+      color: var(--text); font-size: 12.5px; font-family: Consolas, monospace; min-width: 84px; max-width: 100%;
+    }
+    .field input.wide { min-width: 260px; flex: 1 1 260px; }
+    .controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+    button { cursor: pointer; border: none; border-radius: 8px; padding: 7px 12px; font-size: 12.5px; font-weight: 600; color: #08131f; background: var(--brand); }
+    button:hover:not(:disabled) { filter: brightness(1.1); }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    button.ok { background: var(--ok); }
+    button.danger { background: var(--bad); }
+    button.ghost { background: #24344d; color: #dbe4f0; }
+    button.tab { background: #101a2b; color: var(--muted); border: 1px solid var(--line); font-weight: 500; }
+    button.tab.active { background: #1e3a5f; color: #fff; border-color: var(--brand); }
+    button.chip-btn { background: #101a2b; color: #cbd5e1; border: 1px solid var(--line); font-weight: 500; font-size: 11.5px; }
+    button.chip-btn:hover { border-color: var(--brand); }
+    .result { margin-top: 9px; font-size: 12.5px; line-height: 1.65; padding: 8px 10px; border-radius: 8px; background: #101a2b; border-left: 3px solid var(--line); color: #cbd5e1; }
+    .result.ok { border-left-color: var(--ok); }
+    .result.bad { border-left-color: var(--bad); }
+    .result.warn { border-left-color: var(--warn); }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; margin-top: 10px; }
+    .stat { background: #101a2b; border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; min-width: 0; }
+    .stat b { display: block; font-size: 16px; color: var(--code); font-family: Consolas, monospace; }
+    .stat span { font-size: 11px; color: var(--muted); }
+    .hit { background: #101a2b; border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; margin-top: 9px; }
+    .hit .top { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 5px; }
+    .hit .rank { font-family: Consolas, monospace; font-weight: 700; color: var(--ai); }
+    .hit .title { font-size: 13px; font-weight: 600; }
+    .hit .text { font-size: 12px; line-height: 1.7; color: #cbd5e1; word-break: break-word; }
+    .hit .scores { margin-top: 6px; font-size: 11px; color: var(--muted); font-family: Consolas, monospace; }
+    .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }
+    table.grid { width: 100%; min-width: 520px; border-collapse: collapse; font-size: 12px; }
+    table.grid th, table.grid td { border: 1px solid var(--line); padding: 6px 8px; text-align: left; word-break: break-word; }
+    table.grid th { background: #16233a; color: #cbd5e1; font-weight: 600; }
+    table.grid td.num { text-align: right; font-family: Consolas, monospace; }
+    table.grid td.mono { font-family: Consolas, monospace; color: #cbd5e1; }
+    .cols2 { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 10px; }
+    @media (max-width: 720px) { .cols2 { grid-template-columns: minmax(0,1fr); } }
+    .badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11px; background: #24344d; color: #cbd5e1; }
+    .badge.s-finance { background: rgba(251,191,36,.16); color: var(--warn); }
+    .badge.s-tech { background: rgba(96,165,250,.16); color: var(--brand); }
+    .badge.s-public { background: rgba(52,211,153,.16); color: var(--ok); }
+    .badge.s-refused { background: rgba(248,113,113,.16); color: var(--bad); }
+    .empty { color: var(--muted); font-size: 12px; padding: 8px 4px; }
+    .stream-out {
+      margin-top: 10px; min-height: 84px; max-height: 240px; overflow-y: auto; background: #0a1220;
+      border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font-size: 12.5px; line-height: 1.85;
+      white-space: pre-wrap; word-break: break-word;
+    }
+    .stream-out .cursor { display: inline-block; width: 7px; height: 15px; background: var(--ai); vertical-align: -2px; animation: blink 1s steps(1) infinite; }
+    @keyframes blink { 50% { opacity: 0; } }
+    .code-tabs { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+    .code-box {
+      background: #0a1220; border: 1px solid var(--line); border-radius: 10px; padding: 9px 0;
+      overflow-x: auto; min-height: 320px; font-family: Consolas, "Courier New", monospace;
+      font-size: 12px; line-height: 1.65;
+    }
+    .code-line { display: flex; padding: 0 10px; white-space: pre-wrap; word-break: break-all; }
+    .code-line .ln { width: 32px; flex-shrink: 0; color: #51627f; user-select: none; }
+    .code-line.comment-row { color: var(--code); font-size: 11.5px; }
+    .code-line.comment-row .ln { color: transparent; }
+    .code-line.hl-ok { background: rgba(52,211,153,.13); border-left: 3px solid var(--ok); padding-left: 7px; }
+    .code-line.hl-bad { background: rgba(248,113,113,.14); border-left: 3px solid var(--bad); padding-left: 7px; }
+    .code-note { margin-top: 9px; padding: 8px 10px; border-radius: 8px; font-size: 12px; line-height: 1.65; background: #101a2b; border-left: 3px solid var(--brand); color: #cbd5e1; }
+    .timeline { max-height: 280px; overflow-y: auto; font-size: 11.5px; }
+    .ev { display: grid; grid-template-columns: 66px 60px minmax(0, 1fr); gap: 8px; padding: 5px 2px; border-bottom: 1px solid #16233a; line-height: 1.55; }
+    .ev:last-child { border-bottom: none; }
+    .ev .t { color: var(--muted); font-family: Consolas, monospace; }
+    .ev .k { color: var(--code); font-family: Consolas, monospace; }
+    #toast {
+      position: fixed; right: 20px; bottom: 20px; max-width: min(460px, calc(100vw - 40px)); padding: 11px 14px; border-radius: 10px;
+      font-size: 12.5px; line-height: 1.6; display: none; z-index: 20; border: 1px solid var(--line);
+      background: #131c2c; color: var(--text); box-shadow: 0 8px 24px rgba(0,0,0,.35);
+    }
+    #toast.ok { border-color: var(--ok); }
+    #toast.bad { border-color: var(--bad); }
+    #toast .code { font-family: Consolas, monospace; color: var(--code); }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <h1>企业知识库：检索前权限 · 混合检索 · 引用溯源</h1>
+  <div class="sub">
+    同一句问题，换一个角色看结果：<b>研发问财务制度</b>会在「检索前权限过滤」阶段被拦下并明确拒答；
+    <b>财务问同一句</b>则能拿到 Top-3 原文片段、带 <code>[1][2][3]</code> 引用的流式回答。
+    右侧代码锚点随操作切换，行号取自源码。
+  </div>
+  <div class="mode-bar">
+    <span class="mode-badge" id="mode-badge">离线检索 · 无需 API Key</span>
+    <span class="mode-note" id="mode-note">—</span>
+  </div>
+
+  <div class="layout">
+    <div>
+      <div class="panel">
+        <div class="sec-head">
+          <h3>① 角色 + 问题：一镜双演</h3>
+          <small id="stage-meta">—</small>
+        </div>
+        <div class="controls">
+          <span class="field">角色 <select id="in-role"></select></span>
+          <span class="field">问题 <input id="in-query" class="wide" value="差旅住宿报销上限、发票价税合计复核和费用审批权限各是什么？"/></span>
+        </div>
+        <div class="controls">
+          <button id="btn-search">检索</button>
+          <button class="ok" id="btn-answer">流式作答</button>
+        </div>
+        <div class="controls" id="presets"></div>
+        <div class="stats" id="stage-stats"></div>
+        <div class="result" id="res-stage">选择预设或直接输入问题，点「检索」看召回与权限过滤。</div>
+      </div>
+
+      <div class="panel">
+        <div class="sec-head">
+          <h3>② Top-3 召回片段（含分数与来源部门）</h3>
+          <small id="hits-meta">—</small>
+        </div>
+        <div id="hits"></div>
+      </div>
+
+      <div class="panel">
+        <div class="sec-head">
+          <h3>③ 引用流式作答</h3>
+          <small>每条结论带 [n]，n 指向上面的片段</small>
+        </div>
+        <div class="result" id="res-answer">点「流式作答」观察逐字输出；无权角色会先收到拒绝事件。</div>
+        <div class="stream-out" id="stream-out"><span class="empty">回答会在这里逐字出现…</span></div>
+      </div>
+
+      <div class="panel">
+        <div class="sec-head">
+          <h3>④ 融合 → 精排：名次怎么变</h3>
+          <small>左：RRF 融合后 · 右：精排 Top-3</small>
+        </div>
+        <div class="cols2">
+          <div class="table-wrap">
+            <table class="grid">
+              <thead><tr><th style="width:52px">名次</th><th>片段</th><th style="width:74px">融合分</th></tr></thead>
+              <tbody id="before-body"><tr><td colspan="3" class="empty">尚未检索</td></tr></tbody>
+            </table>
+          </div>
+          <div class="table-wrap">
+            <table class="grid">
+              <thead><tr><th style="width:52px">名次</th><th>片段</th><th style="width:74px">精排分</th></tr></thead>
+              <tbody id="after-body"><tr><td colspan="3" class="empty">尚未检索</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="sec-head">
+          <h3>⑤ 执行时间线</h3>
+          <button class="tab" id="btn-events-refresh">刷新</button>
+        </div>
+        <div class="timeline" id="events-list"><div class="empty">加载中…</div></div>
+      </div>
+    </div>
+
+    <aside class="col-code">
+      <div class="panel">
+        <div class="sec-head">
+          <h3>关键代码锚点（随操作 / Tab 切换）</h3>
+          <div>
+            <button class="ghost" id="btn-reset" style="margin-right:6px">重置演示数据</button>
+            <small id="code-file">—</small>
+          </div>
+        </div>
+        <div class="code-tabs" id="code-tabs"></div>
+        <div class="code-box" id="code-box"></div>
+        <div class="code-note" id="code-note"></div>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<div id="toast"></div>
+<script src="code-anchors.js"></script>
+<script>
+  const CODE = window.DEMO_CODE || {};
+  const state = { overview: null, last: null, events: [], es: null };
+
+  const els = {
+    modeBadge: document.getElementById('mode-badge'),
+    modeNote: document.getElementById('mode-note'),
+    role: document.getElementById('in-role'),
+    query: document.getElementById('in-query'),
+    stageMeta: document.getElementById('stage-meta'),
+    stageStats: document.getElementById('stage-stats'),
+    resStage: document.getElementById('res-stage'),
+    hitsMeta: document.getElementById('hits-meta'),
+    hits: document.getElementById('hits'),
+    beforeBody: document.getElementById('before-body'),
+    afterBody: document.getElementById('after-body'),
+    streamOut: document.getElementById('stream-out'),
+    resAnswer: document.getElementById('res-answer'),
+    eventsList: document.getElementById('events-list'),
+    codeTabs: document.getElementById('code-tabs'),
+    codeBox: document.getElementById('code-box'),
+    codeFile: document.getElementById('code-file'),
+    codeNote: document.getElementById('code-note'),
+    toast: document.getElementById('toast'),
+    presets: document.getElementById('presets')
+  };
+
+  function el(tag, cls, text) {
+    const node = document.createElement(tag);
+    if (cls) { node.className = cls; }
+    if (text !== undefined && text !== null) { node.textContent = String(text); }
+    return node;
+  }
+
+  function badge(value, cls) {
+    return el('span', 'badge ' + (cls || ''), value);
+  }
+
+  function deptBadge(dept) {
+    const map = { FINANCE: '财务域', TECH: '研发域', PUBLIC: '公共' };
+    return badge(map[dept] || dept, 's-' + String(dept || '').toLowerCase());
+  }
+
+  async function api(path, options) {
+    const opt = options || {};
+    const headers = Object.assign({}, opt.headers || {});
+    if (opt.body) { headers['Content-Type'] = 'application/json'; }
+    const res = await fetch(path, Object.assign({}, opt, { headers }));
+    const text = await res.text();
+    let payload;
+    try { payload = text ? JSON.parse(text) : {}; } catch (e) { payload = { message: text }; }
+    return { ok: res.ok, status: res.status, payload: payload };
+  }
+
+  let toastTimer = null;
+  function toast(title, detail, kind, code) {
+    els.toast.replaceChildren();
+    els.toast.appendChild(el('b', '', title));
+    if (detail) { els.toast.appendChild(el('br')); els.toast.appendChild(document.createTextNode(detail)); }
+    if (code) { els.toast.appendChild(el('br')); els.toast.appendChild(el('span', 'code', code)); }
+    els.toast.className = kind || '';
+    els.toast.style.display = 'block';
+    if (toastTimer) { clearTimeout(toastTimer); }
+    toastTimer = setTimeout(() => { els.toast.style.display = 'none'; }, 7000);
+  }
+
+  function result(id, text, kind) {
+    const node = document.getElementById(id);
+    node.textContent = text;
+    node.className = 'result' + (kind ? ' ' + kind : '');
+  }
+
+  function bizMessage(r) {
+    const biz = r.payload.bizCode ? ' · ' + r.payload.bizCode : '';
+    return 'HTTP ' + r.status + biz + ' · ' + (r.payload.message || '') + ' · traceId ' + (r.payload.traceId || '-');
+  }
+
+  function showCode(key) {
+    const spec = CODE[key];
+    if (!spec) { return; }
+    els.codeFile.textContent = spec.file;
+    els.codeNote.textContent = spec.note;
+    els.codeBox.replaceChildren();
+    spec.lines.forEach(line => {
+      const hl = line.hl === 'ok' ? ' hl-ok' : (line.hl === 'bad' ? ' hl-bad' : '');
+      if (line.c) {
+        const c = el('div', 'code-line comment-row' + hl);
+        c.appendChild(el('span', 'ln', '·'));
+        c.appendChild(el('span', '', line.c));
+        els.codeBox.appendChild(c);
+      }
+      const row = el('div', 'code-line' + hl);
+      row.appendChild(el('span', 'ln', line.n));
+      row.appendChild(el('span', '', line.t));
+      els.codeBox.appendChild(row);
+    });
+    els.codeTabs.querySelectorAll('button').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.code === key);
+    });
+  }
+
+  function renderTabs() {
+    els.codeTabs.replaceChildren();
+    Object.keys(CODE).forEach(key => {
+      const btn = el('button', 'tab', CODE[key].title);
+      btn.type = 'button';
+      btn.dataset.code = key;
+      btn.addEventListener('click', () => showCode(key));
+      els.codeTabs.appendChild(btn);
+    });
+  }
+
+  async function loadOverview() {
+    const r = await api('/api/overview');
+    if (!r.ok) {
+      els.modeNote.textContent = bizMessage(r);
+      return;
+    }
+    state.overview = r.payload.data;
+    const d = state.overview;
+    els.role.replaceChildren();
+    (d.roles || []).forEach(role => {
+      const opt = el('option', '', role.label + '（' + role.id + '）');
+      opt.value = role.id;
+      els.role.appendChild(opt);
+    });
+    els.modeNote.textContent = d.hint + ' · 片段 ' + d.chunks + ' 条 · 每路 Top-' + d.topK
+      + ' · RRF k=' + d.rrfK + ' · 精排取 ' + d.finalK;
+  }
+
+  function renderPresets() {
+    const financeQuestion = '差旅住宿报销上限、发票价税合计复核和费用审批权限各是什么？';
+    const presets = [
+      { label: '研发问财务（应拒答）', query: financeQuestion, role: 'dev' },
+      { label: '财务问财务（应作答）', query: financeQuestion, role: 'finance' },
+      { label: '访客问研发（应拒答）', query: '生产发布窗口是什么时候', role: 'guest' },
+      { label: '访客问考勤（应作答）', query: '迟到超过几次会扣全勤奖', role: 'guest' }
+    ];
+    els.presets.replaceChildren();
+    presets.forEach(p => {
+      const btn = el('button', 'chip-btn', p.label);
+      btn.type = 'button';
+      btn.addEventListener('click', () => {
+        els.query.value = p.query;
+        els.role.value = p.role;
+        runSearch();
+      });
+      els.presets.appendChild(btn);
+    });
+  }
+
+  function renderStage(d) {
+    const s = d.stage || {};
+    els.stageMeta.textContent = d.role.label + ' · ' + d.role.id;
+    els.stageStats.replaceChildren();
+    [
+      { label: '片段总数', value: s.totalChunks },
+      { label: '可见片段', value: s.visibleChunks },
+      { label: '权限拦截', value: s.blockedChunks },
+      { label: '向量命中', value: s.vectorHits },
+      { label: 'BM25 命中', value: s.bm25Hits },
+      { label: '融合后', value: s.fused },
+      { label: '最终引用', value: s.final }
+    ].forEach(item => {
+      const box = el('div', 'stat');
+      box.appendChild(el('b', '', item.value === undefined ? '—' : item.value));
+      box.appendChild(el('span', '', item.label));
+      els.stageStats.appendChild(box);
+    });
+
+    if (d.refused) {
+      result('res-stage', '⛔ ' + d.bizCode + (d.reason ? '：' + d.reason : ''), 'bad');
+    } else {
+      result('res-stage', '✅ 检索完成：可见 ' + s.visibleChunks + ' 条，命中 ' + s.final
+        + ' 条原文片段。每一条都能回溯到文档号与部门域。', 'ok');
+    }
+  }
+
+  function renderHits(d) {
+    const hits = d.hits || [];
+    els.hitsMeta.textContent = hits.length ? hits.length + ' 条（精排后）' : '无结果';
+    els.hits.replaceChildren();
+    if (!hits.length) {
+      els.hits.appendChild(el('div', 'empty', '没有可展示的片段：要么无权，要么没有相关证据。'));
+      return;
+    }
+    hits.forEach(h => {
+      const box = el('div', 'hit');
+      const top = el('div', 'top');
+      top.appendChild(el('span', 'rank', '[' + h.rank + ']'));
+      top.appendChild(el('span', 'title', h.title + ' · ' + h.docId));
+      top.appendChild(deptBadge(h.dept));
+      box.appendChild(top);
+      box.appendChild(el('div', 'text', h.snippet));
+      box.appendChild(el('div', 'scores',
+        '精排 ' + h.score + ' · 融合 ' + h.fusion + ' · 覆盖度 ' + h.coverage));
+      els.hits.appendChild(box);
+    });
+  }
+
+  function renderBeforeAfter(d) {
+    els.beforeBody.replaceChildren();
+    const before = d.beforeRerank || [];
+    if (!before.length) {
+      const tr = el('tr');
+      const td = el('td', 'empty', '无融合结果');
+      td.colSpan = 3;
+      tr.appendChild(td);
+      els.beforeBody.appendChild(tr);
+    }
+    before.forEach(b => {
+      const tr = el('tr');
+      tr.appendChild(el('td', 'num', b.rank));
+      tr.appendChild(el('td', '', b.title));
+      tr.appendChild(el('td', 'num', b.fusion));
+      els.beforeBody.appendChild(tr);
+    });
+
+    els.afterBody.replaceChildren();
+    const hits = d.hits || [];
+    if (!hits.length) {
+      const tr = el('tr');
+      const td = el('td', 'empty', '无精排结果');
+      td.colSpan = 3;
+      tr.appendChild(td);
+      els.afterBody.appendChild(tr);
+    }
+    hits.forEach(h => {
+      const tr = el('tr');
+      tr.appendChild(el('td', 'num', h.rank));
+      tr.appendChild(el('td', '', h.title));
+      tr.appendChild(el('td', 'num', h.score));
+      els.afterBody.appendChild(tr);
+    });
+  }
+
+  async function runSearch() {
+    showCode('acl');
+    const role = els.role.value;
+    const query = els.query.value.trim();
+    if (!query) {
+      result('res-stage', '请先输入问题。', 'bad');
+      return null;
+    }
+    const r = await api('/api/search', { method: 'POST', body: JSON.stringify({ query, role }) });
+    if (!r.ok) {
+      result('res-stage', '⛔ 检索被拒绝：' + bizMessage(r), 'bad');
+      return null;
+    }
+    state.last = r.payload.data;
+    renderStage(state.last);
+    renderHits(state.last);
+    renderBeforeAfter(state.last);
+    loadEvents();
+    return state.last;
+  }
+
+  function appendToken(text) {
+    const empty = els.streamOut.querySelector('.empty');
+    if (empty) { empty.remove(); }
+    let cursor = els.streamOut.querySelector('.cursor');
+    if (!cursor) {
+      cursor = el('span', 'cursor');
+      els.streamOut.appendChild(cursor);
+    }
+    els.streamOut.insertBefore(document.createTextNode(text), cursor);
+    els.streamOut.scrollTop = els.streamOut.scrollHeight;
+  }
+
+  function closeStream() {
+    if (state.es) {
+      state.es.close();
+      state.es = null;
+    }
+  }
+
+  function finishStream(es) {
+    if (es && state.es === es) {
+      closeStream();
+    }
+    const cursor = els.streamOut.querySelector('.cursor');
+    if (cursor) { cursor.remove(); }
+    loadEvents();
+  }
+
+  async function streamAnswer() {
+    showCode('cite');
+    const role = els.role.value;
+    const query = els.query.value.trim();
+    if (!query) {
+      result('res-answer', '请先输入问题。', 'bad');
+      return;
+    }
+    closeStream();
+    els.streamOut.replaceChildren(el('span', 'empty', '连接中…'));
+    result('res-answer', '正在检索并生成带引用的回答…', '');
+
+    const url = '/api/answer/stream?query=' + encodeURIComponent(query) + '&role=' + encodeURIComponent(role);
+    const es = new EventSource(url);
+    state.es = es;
+
+    es.addEventListener('hits', e => {
+      if (state.es !== es) { return; }
+      const d = JSON.parse(e.data);
+      state.last = d;
+      renderStage(d);
+      renderHits(d);
+      renderBeforeAfter(d);
+      els.streamOut.replaceChildren();
+    });
+
+    es.addEventListener('token', e => {
+      if (state.es !== es) { return; }
+      const d = JSON.parse(e.data);
+      appendToken(d.t);
+    });
+
+    es.addEventListener('refused', e => {
+      if (state.es !== es) { return; }
+      const d = JSON.parse(e.data);
+      els.streamOut.replaceChildren(el('span', 'empty', '（无回答：已拒答）'));
+      result('res-answer', '⛔ ' + d.bizCode + '：' + d.reason, 'bad');
+      finishStream(es);
+    });
+
+    es.addEventListener('done', e => {
+      if (state.es !== es) { return; }
+      const d = JSON.parse(e.data);
+      const titles = (d.citations || []).map(c => c.docId + '《' + c.title + '》').join('、');
+      result('res-answer', '✅ 已生成，引用：' + (titles || '—') + '。所有结论均来自检索片段。', 'ok');
+      finishStream(es);
+    });
+
+    es.addEventListener('error', e => {
+      if (state.es !== es) { return; }
+      if (e && e.data) {
+        try {
+          const d = JSON.parse(e.data);
+          result('res-answer', '生成失败：' + (d.bizCode || 'ERROR') + ' · ' + (d.message || ''), 'bad');
+        } catch (err) {
+          result('res-answer', '生成失败，请查看服务端日志。', 'bad');
+        }
+      } else {
+        result('res-answer', 'SSE 连接中断：请确认服务已启动。', 'bad');
+      }
+      finishStream(es);
+    });
+  }
+
+  function renderEvents() {
+    els.eventsList.replaceChildren();
+    if (!state.events.length) {
+      els.eventsList.appendChild(el('div', 'empty', '还没有事件，先检索一次'));
+      return;
+    }
+    state.events.forEach(ev => {
+      const row = el('div', 'ev');
+      row.appendChild(el('div', 't', ev.time));
+      row.appendChild(el('div', 'k', ev.kind));
+      const d = el('div', '');
+      d.appendChild(badge(ev.result, ev.result === 'REFUSED' ? 's-refused' : 's-public'));
+      d.appendChild(document.createTextNode(' ' + ev.detail));
+      row.appendChild(d);
+      els.eventsList.appendChild(row);
+    });
+  }
+
+  async function loadEvents() {
+    const r = await api('/api/events?limit=30');
+    if (r.ok) {
+      state.events = r.payload.data || [];
+      renderEvents();
+    }
+  }
+
+  document.getElementById('btn-search').addEventListener('click', runSearch);
+  document.getElementById('btn-answer').addEventListener('click', streamAnswer);
+  document.getElementById('btn-events-refresh').addEventListener('click', loadEvents);
+
+  document.getElementById('btn-reset').addEventListener('click', async () => {
+    closeStream();
+    const r = await api('/api/reset', { method: 'POST' });
+    if (r.ok) {
+      toast('演示数据已重置', '事件时间线已清空；语料 ' + r.payload.data.docs + ' 篇 / 角色 '
+        + r.payload.data.roles + ' 个保持不变', 'ok');
+      state.last = null;
+      els.hits.replaceChildren(el('div', 'empty', '尚未检索'));
+      els.stageStats.replaceChildren();
+      els.streamOut.replaceChildren(el('span', 'empty', '回答会在这里逐字出现…'));
+      els.beforeBody.replaceChildren();
+      els.afterBody.replaceChildren();
+      result('res-stage', '选择预设或输入问题，点「检索」。', '');
+      result('res-answer', '点「流式作答」观察逐字输出。', '');
+    } else {
+      toast('重置失败', r.payload.message || '', 'bad');
+    }
+    await loadEvents();
+  });
+
+  (async function init() {
+    renderTabs();
+    if (Object.keys(CODE).length) { showCode(Object.keys(CODE)[0]); }
+    renderPresets();
+    await loadOverview();
+    await loadEvents();
+  })();
+</script>
+</body>
+</html>
