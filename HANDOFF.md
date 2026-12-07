@@ -6,9 +6,9 @@
 
 ## 1. 当前状态快照
 
-- **当前所处阶段**：**Step 3 · Batch C（`M8–M11` + `D6–D8`）已通过独立复审并提交里程碑**，AI 接入与企业 RAG 核心主线全部收官。
-- **当前闸门**：**`Gate 3C` 已于 2026-12-07 正式通过**；现正式放行进入 **Step 3 · Batch D（`M12–M16` + `M0` + `D9–D10`）**，完成后停 **`⛔ Gate 3D`** 等用户抽审。
-- **最后更新时间**：2026-12-07
+- **当前所处阶段**：**Step 3 全部 4 批次（`M0–M16` 20 整讲 + `D1–D10` 10 个微 Demo）已全部通过独立复审并提交里程碑**。
+- **当前闸门**：**`Gate 3D` 已于 2026-12-08 正式通过**；现正式放行进入 **Step 4（4 周 20 讲授课总表 + 轻量网页文档站交付）**。
+- **最后更新时间**：2026-12-08
 
 ---
 
@@ -44,33 +44,33 @@
 - [x] **Step 3 · Batch C 交付（2026-12-07）**：`M8` AI 接入与 `N4` 结构化校验 + `M9` 会话记忆与 SSE + **`D6`**（`d06-spring-ai-sse-mem`，`18086`）+ `M10`/`M11` 企业 RAG 上下篇 + **`D7`**（`d07-rag-citation-acl`，`18087`）+ **`D8`**（`d08_hybrid_eval`，`18088`）→ 已停 **⛔ Gate 3C** 等抽审
 - [x] **Gate 3C 回修与技术复验（2026-12-07）**：D6 Spring AI、结构化抽取与停止后继续提问通过；D7 权限、两类拒答、Top-3 与引用条款通过；M8–M11 讲义与演示同步。
 - [x] **⛔ Gate 3C 用户抽审（2026-12-07 正式通过）**：独立审计复现的 2 个运行时问题（D6/D7 SSE 接口带 `Accept: text/event-stream` 非法参返 500；D7 流式拒答 `hits` 缺 `reason` 导致界面显示 `undefined` 且未记时间线）及 5 组文案/交互/缓存/残留进程问题全部回修并全量回归通过（`REVERIFY_FAILURES=0`），已提交 Batch C 里程碑 commit，正式放行进入 Batch D。
-- [ ] **Step 3 · Batch D**：`M12` Tool/MCP + **`D9`**（`d09-tool-mcp-query`）+ `M13` Agent 编排与 Python 轻旁路 + **`D10`**（`d10_langgraph_agent`）+ `M14` 评测可观测 + `M0` 岗位总览（写前补 2021–2023 对照与长尾项）+ `M15` 部署排错 + `M16` 面试防穿帮总包（写前补面经原帖）→ **⛔ Gate 3D**
+- [x] **Step 3 · Batch D 交付（2026-12-07，6 整讲 + 2 微 Demo）**：`M12` Tool/MCP + **`D9`**（`d09-tool-mcp-query`，`18089`）+ `M13` Agent 编排与 Python 轻旁路 + **`D10`**（`d10_langgraph_agent`，`18090`）+ `M14` 评测可观测 + `M0` 岗位总览（2021–2023 仅引外部时间线）+ `M15` 部署排错 + `M16` 面试防穿帮总包 → 已停 **⛔ Gate 3D** 等抽审。
+- [x] **Batch D 补充实测（2026-12-07）**：`demos/infra` compose 四服务 `healthy` + 端口/中间件连通性核对；`D9`/`D10` 三条/四条路径 + 全部按钮 + 6 Tab 在 414px 逐一点击通过 → 结果已写回本文件与 `M15` §6.1
+- [x] **Gate 3D 回修与技术复验（2026-12-07）**：D9 Spring AI 与独立 MCP、参数及错误契约，D10 Java 协同和步数边界已回归通过。M12–M15 与 D8、D6/D7 的关联演示已同步。
+- [x] **⛔ Gate 3D 用户抽审（2026-12-08 正式通过）**：独立审计复现的 3 处 `D9` 前端交互缺陷（`'flow'` 死键改 `'ask'`、`NO_TOOL_MATCH` 隐藏旧协议帧并标黄、直接调工具同步协议帧）、`D10` `X-Trace-Id` 格式白名单校验，以及 `M0`/`00-roadmap/README.md` 4 周×5 讲排期与 P2/砍掉分级对齐、`M14` 演示例题修正已全部回修并通过全量回归（`REVERIFY_FAILURES=0`），已提交 Batch D 里程碑 commit；Step 3 全部 20 整讲 + 10 微 Demo 正式收官，放行进入 **Step 4**。
 - [ ] **Step 4**：4 周 20 讲授课总表（`00-roadmap/teaching-schedule-4weeks.md`）+ 轻量网页文档站构建脚本（原生渲染全部 Mermaid 图解）
 
 ---
 
-## 5. 下一棒执行指令（Step 3 · Batch D）
+## 5. 下一棒执行指令（Step 4 · 授课总表与轻量网页文档站收官）
 
-- **开工前只需读**：本文件 + `AGENTS.md` + `templates/module-template.md` + 已过闸门样板（`M8–M11` / `d06–d08` 与 `demos/java-micro-demos/tools/gen-code-anchors.mjs`、`demos/python-micro-demos/tools/gen_code_anchors.py`）（**禁止扫描无关历史底稿，控费**）。
-- **本棒交付清单（Batch D，收官全部剩余讲义与最后 2 个微 Demo：8 整讲 + 2 微 Demo，Java 1 + Python 1）**：
-  1. **`M12` Tool / Function Calling 与 MCP 协议（1 讲）** + **`D9`**（`demos/java-micro-demos/d09-tool-mcp-query`，端口 `18089`，Java）：
-     - 讲义落点：讲透 Function Calling 参数 Schema 校验、只读/写操作白名单与幂等边界、MCP（Model Context Protocol）Client/Server 解耦思路与安全边界；严禁把模型直接连生产库写接口。
-     - `D9` 实演：最小 MCP / 工具查询服务 + 客户端连接调用，直观演示「受控工具白名单查询 + 危险写操作拦截 + 坏参数/越权明确拒绝」，离线零 Key 可跑，配同屏代码锚点。
-  2. **`M13` Agent 编排基础与 Python 轻旁路（2 讲）** + **`D10`**（`demos/python-micro-demos/d10_langgraph_agent`，Python 3.12 `uv`，端口 `18090`）：
-     - 讲义落点：讲透 ReAct 循环、显式状态机、最大步数防死循环、HITL（人工审批挂起与恢复）、Java 主站 + Python 轻旁路（FastAPI + LangGraph）协同架构以及 Dify/Coze 边界认知（严禁塞 CrewAI/AutoGen 全家桶）。
-     - `D10` 实演：FastAPI + LangGraph 最小编排（带最大步数熔断 + HITL 人工审批节点挂起/通过/驳回 + 同屏代码锚点），离线零 Key 可跑。
-  3. **`M14` AI 评测、可观测与成本控制（1 讲）**：
-     - 讲义落点：联动 `D8` 讲透 `Recall@K` / 引用率 / 拒答率评测闭环、Trace 链路追踪、Token 成本与延迟监控，给弱基础学生可复述的“怎么证明 AI 做得好而不是靠感觉”。
-  4. **`M0` 岗位能力地图、Java+AI 全栈全景与简历选型总纲（1 讲）**：
-     - 写前先补齐 2021–2023 对比口径与长尾能力边界（有据可查，遵循 §3 数据口径），串起 `M1–M16` 20 讲学习路径与 11 母型换皮速览。
-  5. **`M15` 部署、排错与上线底线（1 讲）**：
-     - 讲透 Linux / Docker / Nginx（含 SSE 反代禁用缓冲 `proxy_buffering off`）/ 日志 + `traceId` 定位三类典型故障（不展开 K8s 集群实操）。
-  6. **`M16` 简历防穿帮与高频三层面试追问总包（2 讲）**：
-     - 写前补充真实面经原帖/高频踩坑归纳（有据可查），汇总 Java + AI 全栈简历稳妥写法、3 分钟项目总述模板与 T3 源码收口话术。
-- **硬要求（沿用 Gate 3A/3B/3C 终版验收标准，自检必跑）**：
-  - 课堂实例默认绑定 `127.0.0.1`；严禁硬编码真实 API Key（统一环境变量/OpenAI 兼容协议 + 零 Key 清晰标注 Mock 模式）；统一响应壳含 `bizCode` 与 `traceId`；坏参数/缺 `Content-Type`/错方法（含 SSE 带 `Accept: text/event-stream`）均返 `4xx` JSON 绝不返 `500`；`POST /api/reset` 真实复位；
-  - 演示页标配「同屏关键代码锚点」（接入 `gen-code-anchors.mjs` / `gen_code_anchors.py` 确保 `mismatches=0`，Tab 编号顺序对齐且操作按钮联动到对应 Tab）、不用 raw `innerHTML` 拼服务端文本、414px 窄屏 0 横向溢出；
-  - 全部 Mermaid 图经 `mmdc 11.4.2` 校验 0 错（`sequenceDiagram` 开 `autonumber` 时不手写序号）；Java 父工程编译打包与 Python `uv` 3.12 实跑全绿，实测完毕必须关闭所有临时演示进程；`python 00-roadmap/scripts/verify_v51.py` `EXIT=0`；**完成后更新本文件、各 README 与 `00-roadmap/glossary.md`，停在 `⛔ Gate 3D` 等用户抽审，严禁提前推进 Step 4**。
+- **开工前只需读**：本文件 + `AGENTS.md` + `00-roadmap/00-selection-menu.md`（表 3/表 4）+ `00-roadmap/M0-career-map-architecture.md`（§3 4 周×5 讲排期）（**禁止全量通读全部 17 篇讲义正文以控费，仅解析标题/目录结构**）。
+- **本棒交付清单（Step 4 最终交付）**：
+  1. **`00-roadmap/teaching-schedule-4weeks.md`（4 周 20 讲授课总表）**：
+     - 严格对齐 `M0` §3 与 `00-roadmap/README.md` 的 `4 周 × 5 讲 = 20 整讲` 节奏：
+       - 第 1 周（5 讲）：`M0`、`M1`、`M2`（2 讲）、`M3`（关联 `D1`）
+       - 第 2 周（5 讲）：`M4`、`M5`（2 讲）、`M6`、`M7`（关联 `D2–D5`）
+       - 第 3 周（5 讲）：`M8`、`M9`、`M10`（2 讲）、`M11`（关联 `D6–D8`）
+       - 第 4 周（5 讲）：`M12`、`M13`、`M14`、`M15`、`M16`（关联 `D9–D10` + `demos/infra`）
+     - 每讲写清：课前预习、课堂主讲逻辑（60–90 分钟拆分）、配套微 Demo 实演步骤、课后 1~2 分钟口述抽背验收题。
+  2. **轻量网页文档站（原生渲染全部 17 篇讲义 + `glossary.md` + `teaching-schedule-4weeks.md` 及全部 Mermaid 图解）**：
+     - 提供一键构建/预览脚本（如 `site/` 或 `docs-site/`，选轻量零负担静态站方案，兼容离线/本机打开，不污染 `00-roadmap/`–`04-interview-prep/` 源 Markdown）；
+     - 侧边栏按 4 周 20 讲分组导航，支持全站站内搜索、Mermaid 原生清晰渲染（零 syntax error）、代码块复制与明暗主题（或简洁护眼主题），**414px 窄屏 0 横向溢出**；
+     - 附可选 `pandoc` 打印版导出命令说明（不强制预生成大体积 PDF 入库）。
+- **硬要求（Step 4 验收标准）**：
+  - 实测构建零报错、本机预览验证侧边栏全部 20 讲链接可达（0 死链）、Mermaid 图原生渲染零报错、414px 窄屏 `scrollWidth == clientWidth`；
+  - `python 00-roadmap/scripts/verify_v51.py` `EXIT=0`；全仓所有已交付讲义与 10 个微 Demo 锚点校验（`gen-code-anchors.mjs --check` + `gen_code_anchors.py --check`）保持 `mismatches=0`；
+  - 测试完毕关闭所有临时预览/浏览器进程并清理临时目录，更新 `HANDOFF.md` 与根 `README.md`，停在 **`⛔ Gate 4` 终审**（严禁自行 git commit）。
 
 ---
 
@@ -78,8 +78,8 @@
 
 | 日期 | 完成内容 | 关键产物 | 验证状态 | 遗留/注意事项 |
 | --- | --- | --- | --- | --- |
-| 2026-12-07 | **Batch A 7 项独立验收补项全部回修收口（`68cbccf`）** | `d01`、`01-init.sql`、`M1–M3`、`00-selection-menu.md`、`HANDOFF.md` | `d01 clean package` + 父工程 `compile`=0；锚点 6 Tab / 58 行 0 偏差；`mmdc` 7/7；414px 实测 `414/414` | 已提交收口 commit，放行进入 Batch B |
-| 2026-12-07 | **Step 3 · Batch B & `Gate 3B` 正式通过（`ea8bb04`）** | `M5–M7`、`d03`/`d04`/`d05`、`tools/gen-code-anchors.mjs`、`02-batch-b.sql`、`demos/infra/README.md`、三份 README/`glossary.md`/`HANDOFF.md` | 5 模块父工程打包全绿；锚点 19/19 Tab 逐字一致；`mmdc` 9/9 PASS；`verify_v51.py` PASS；`REVERIFY_FAILURES=0`；三页 414px `414/414` | 已提交 Batch B 里程碑，传统 Java 主线（`M1–M7`/`D1–D5`）全部收官 |
-| 2026-12-07 | **Step 3 · Batch C 初版交付（`M8–M11` + `D6–D8`）** | `M8`/`M9`/`M10`(2 讲)/`M11`、`d06-spring-ai-sse-mem`、`d07-rag-citation-acl`、`d08_hybrid_eval`、`tools/gen_code_anchors.py`、父 `pom.xml`、三份 README/`glossary.md` | 首次打包与基础主链路跑通，进入 Gate 3C 交叉评审 | 发现 Spring AI 接入、D7 条款与权限细节待补齐 |
-| 2026-12-07 | **Gate 3C 第一轮回修与协议联调** | `D6/D7`、`M8–M11`、`glossary.md`、`HANDOFF.md` | Spring AI 本机协议夹具、D6 停止续聊、D7 Top-3 三条款与零泄露验证通过 | 进入独立验收复测 |
-| 2026-12-07 | **⛔ Gate 3C 独立验收收口并正式通过** | `D6/D7` `GlobalExceptionHandler`、`D7` `RagService`、`D6/D7` `index.html`、`D8` `app.py`/`data.py`/`gen_code_anchors.py`/`code-anchors.js`、`M10`/`M11`/`glossary.md`/`HANDOFF.md` | 修复 SSE `Accept: text/event-stream` 非法参返 500→400 JSON、D7 流式拒答 `hits.reason` + 时间线记账与并发流防重、D6 自动连聊 Tab/窗口高亮/提示、D8 真实评测缓存；`mvn clean package` + 父工程 `compile`=0；Java+Py 锚点全 0 偏差；`mmdc 11.4.2` 10/10 PASS；`verify_v51.py` EXIT=0；实启回归 + Edge 414px `REVERIFY_FAILURES=0` | 残留 `18088` 进程及测试端口全部释放；已提交 Batch C 里程碑，正式放行进入 **Batch D** |
+| 2026-12-07 | **⛔ Gate 3C 独立验收收口并正式通过（`54371d8`）** | `M8–M11`、`D6–D8`、`gen_code_anchors.py`、`glossary.md`、`HANDOFF.md` | 修复 SSE `Accept: text/event-stream` 非法参返 500→400 JSON、D7 流式拒答 `hits.reason` + 时间线、D8 真实缓存；`mmdc` 10/10；414px `414/414`；`REVERIFY_FAILURES=0` | 已提交 Batch C 里程碑，AI 接入与 RAG 主线收官 |
+| 2026-12-07 | **Step 3 · Batch D 初版交付（`M0`/`M12–M16` + `D9`/`D10`）** | `M0`/`M12–M16`、`d09-tool-mcp-query`、`d10_langgraph_agent`、`gen_code_anchors.py`（多模块）、`pom.xml`、五份 README/`glossary.md` | 首次打包与主链路跑通，`mmdc` 18/18 PASS，进入 Gate 3D 评审 | 发现 D9 MCP/Spring AI 细节与 D10 协同边界待补强 |
+| 2026-12-07 | **Batch D 补充实测：compose 底座 + 414px 逐按钮核对** | `demos/infra/docker-compose.yml`（实测验证）、`M15` §6.1 | `docker compose up -d` 4/4 `healthy`（MySQL/Redis/RabbitMQ/pgvector 5 端口齐备），记录旧卷不重跑 init 坑与补跑方案 | 四容器与临时演示服务已停 |
+| 2026-12-07 | **Gate 3D 第一轮回修与联调复验** | `D9/D10`、`D6/D7/D8`、`M12–M15`、`HANDOFF.md` | D9 独立 `/mcp` Streamable HTTP + Spring AI 工具回填夹具、D9→D10 Java 协同与降级、D6/D7 `X-Accel-Buffering: no` 与 Nginx 回归、D8 误拒答率 `0/16` 全部跑通 | 进入最终独立验收 |
+| 2026-12-08 | **⛔ Gate 3D 独立验收收口并正式通过** | `D9` `index.html`、`D10` `app.py`/`code-anchors.js`、`M0`/`00-roadmap/README.md`/`M14`、四份目录 README、`HANDOFF.md` | 修复 D9 `'flow'→'ask'` 死键、`NO_TOOL_MATCH` 清旧帧+warn 样式、直接调工具同步协议帧；D10 `X-Trace-Id` 字符白名单；M0/README 严格对齐 4 周×5 讲及 P2/砍掉边界；M14 修正向量空例题 `Q07`；8 模块编译 + D9 打包、`missingCodeRefs=[]`、Java/Py 锚点全 0 偏差、`mmdc` 18/18、`verify_v51.py` EXIT=0、实启回归 + 414px `REVERIFY_FAILURES=0` | 测试端口 `18086–18090` 全释放；已提交 Batch D 里程碑，Step 3 全部 20 整讲 + 10 微 Demo 收官，正式放行 **Step 4** |

@@ -380,6 +380,7 @@
     [
       { label: '混合 引用率', value: (h.citationRate * 100).toFixed(1) + '%' },
       { label: '混合 拒答率', value: (h.refusalRate * 100).toFixed(1) + '%' },
+      { label: '混合 误拒答率', value: (h.falseRefusalRate * 100).toFixed(1) + '%' },
       { label: '可回答 / 应拒答', value: h.answerable + ' / ' + h.unanswerable }
     ].forEach(item => {
       const box = el('div', 'stat');

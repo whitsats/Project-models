@@ -5,6 +5,7 @@ import com.example.rag.rag.RoleDirectory;
 import com.example.rag.service.EventLogService;
 import com.example.rag.service.RagService;
 import com.example.rag.support.BizException;
+import jakarta.servlet.http.HttpServletResponse;
 import com.example.rag.web.dto.Requests;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
@@ -78,9 +79,11 @@ public class RagController {
 
     /** 引用流式的第一步就是 hits 事件：页面先看召回片段，再看带 [n] 的回答。 */
     @GetMapping(value = "/answer/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public SseEmitter stream(@RequestParam String query, @RequestParam String role) {
+    public SseEmitter stream(@RequestParam String query, @RequestParam String role, HttpServletResponse response) {
         String q = requireQuery(query);
-        return rag.stream(q, roles.get(role).id());
+        SseEmitter stream = rag.stream(q, roles.get(role).id());
+        response.setHeader("X-Accel-Buffering", "no");
+        return stream;
     }
 
     @GetMapping("/events")

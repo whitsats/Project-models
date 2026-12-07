@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <link rel="icon" href="data:,"/>
+  <title>D10 FastAPI + LangGraph Agent 轻编排</title>
+  <style>
+    :root {
+      --bg: #0f172a; --panel: #1b2437; --line: #2c3a52;
+      --text: #e6edf7; --muted: #93a3bd; --ok: #34d399; --bad: #f87171; --warn: #fbbf24;
+      --brand: #60a5fa; --code: #7dd3fc; --ai: #c084fc;
+    }
+    * { box-sizing: border-box; }
+    html, body { max-width: 100%; }
+    body {
+      margin: 0; padding: 22px 18px 48px; background: var(--bg); color: var(--text);
+      font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+      overflow-x: hidden;
+    }
+    .wrap { max-width: 1360px; margin: 0 auto; }
+    h1 { font-size: 21px; margin: 0 0 6px; }
+    .sub { color: var(--muted); font-size: 12.5px; line-height: 1.75; margin-bottom: 12px; }
+    .sub code, .hint code { font-family: Consolas, monospace; color: var(--code); }
+    .mode-bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
+    .mode-badge {
+      display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px; border-radius: 999px;
+      font-size: 11.5px; font-weight: 700; background: rgba(251,191,36,.14); color: var(--warn);
+      border: 1px solid rgba(251,191,36,.4);
+    }
+    .mode-note { font-size: 11.5px; color: var(--muted); }
+    .layout { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+    .layout > * { min-width: 0; }
+    @media (max-width: 1080px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+    .col-code { position: sticky; top: 14px; }
+    @media (max-width: 1080px) { .col-code { position: static; } }
+    .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 15px 16px; margin-bottom: 13px; min-width: 0; }
+    .sec-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+    .sec-head h3 { margin: 0; font-size: 13.5px; }
+    .sec-head small { color: var(--muted); font-size: 11.5px; font-family: Consolas, monospace; }
+    .hint { color: var(--muted); font-size: 11.5px; line-height: 1.7; margin-top: 9px; }
+    .field { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+    .field input, .field select {
+      padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: #101a2b;
+      color: var(--text); font-size: 12.5px; font-family: Consolas, monospace; min-width: 84px; max-width: 100%;
+    }
+    .field input.wide { min-width: 220px; flex: 1 1 220px; }
+    .controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+    button { cursor: pointer; border: none; border-radius: 8px; padding: 7px 12px; font-size: 12.5px; font-weight: 600; color: #08131f; background: var(--brand); }
+    button:hover:not(:disabled) { filter: brightness(1.1); }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    button.ok { background: var(--ok); }
+    button.danger { background: var(--bad); }
+    button.ghost { background: #24344d; color: #dbe4f0; }
+    button.tab { background: #101a2b; color: var(--muted); border: 1px solid var(--line); font-weight: 500; }
+    button.tab.active { background: #1e3a5f; color: #fff; border-color: var(--brand); }
+    button.chip-btn { background: #101a2b; color: #cbd5e1; border: 1px solid var(--line); font-weight: 500; font-size: 11.5px; }
+    .result { margin-top: 9px; font-size: 12.5px; line-height: 1.65; padding: 8px 10px; border-radius: 8px; background: #101a2b; border-left: 3px solid var(--line); color: #cbd5e1; white-space: pre-wrap; }
+    .result.ok { border-left-color: var(--ok); }
+    .result.bad { border-left-color: var(--bad); }
+    .result.warn { border-left-color: var(--warn); }
+    .trace { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+    .step { display: grid; grid-template-columns: 74px 26px minmax(0, 1fr); gap: 8px; align-items: start; padding: 6px 8px; border-radius: 8px; background: #101a2b; border: 1px solid var(--line); font-size: 11.5px; line-height: 1.55; }
+    .step .ph { font-family: Consolas, monospace; color: var(--ai); font-size: 10.5px; }
+    .step .mk { font-family: Consolas, monospace; text-align: center; }
+    .step .dt { color: #cbd5e1; word-break: break-word; }
+    .step.s-ok { border-left: 3px solid var(--ok); }
+    .step.s-ok .mk { color: var(--ok); }
+    .step.s-blocked { border-left: 3px solid var(--bad); }
+    .step.s-blocked .mk { color: var(--bad); }
+    .approve-box { margin-top: 10px; padding: 10px; border-radius: 10px; border: 1px dashed var(--warn); background: rgba(251,191,36,.07); }
+    .approve-box h4 { margin: 0 0 6px; font-size: 12.5px; color: var(--warn); }
+    .approve-box .kv { font-size: 12px; color: #cbd5e1; line-height: 1.7; font-family: Consolas, monospace; word-break: break-word; }
+    .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; margin-top: 10px; }
+    table.grid { width: 100%; min-width: 520px; border-collapse: collapse; font-size: 12px; }
+    table.grid th, table.grid td { border: 1px solid var(--line); padding: 6px 8px; text-align: left; word-break: break-word; }
+    table.grid th { background: #16233a; color: #cbd5e1; font-weight: 600; }
+    table.grid td.mono { font-family: Consolas, monospace; color: #cbd5e1; }
+    .badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11px; background: #24344d; color: #cbd5e1; }
+    .badge.s-ok { background: rgba(52,211,153,.16); color: var(--ok); }
+    .badge.s-bad { background: rgba(248,113,113,.16); color: var(--bad); }
+    .badge.s-warn { background: rgba(251,191,36,.16); color: var(--warn); }
+    .empty { color: var(--muted); font-size: 12px; padding: 8px 4px; }
+    pre.json {
+      margin: 8px 0 0; background: #0a1220; border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px;
+      font-size: 11px; line-height: 1.55; color: #cbd5e1; overflow-x: auto; max-width: 100%; white-space: pre-wrap; word-break: break-all;
+    }
+    .code-tabs { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+    .code-box {
+      background: #0a1220; border: 1px solid var(--line); border-radius: 10px; padding: 9px 0;
+      overflow-x: auto; min-height: 320px; font-family: Consolas, "Courier New", monospace;
+      font-size: 12px; line-height: 1.65;
+    }
+    .code-line { display: flex; padding: 0 10px; white-space: pre-wrap; word-break: break-all; }
+    .code-line .ln { width: 32px; flex-shrink: 0; color: #51627f; user-select: none; }
+    .code-line.comment-row { color: var(--code); font-size: 11.5px; }
+    .code-line.comment-row .ln { color: transparent; }
+    .code-line.hl-ok { background: rgba(52,211,153,.13); border-left: 3px solid var(--ok); padding-left: 7px; }
+    .code-line.hl-bad { background: rgba(248,113,113,.14); border-left: 3px solid var(--bad); padding-left: 7px; }
+    .code-note { margin-top: 9px; padding: 8px 10px; border-radius: 8px; font-size: 12px; line-height: 1.65; background: #101a2b; border-left: 3px solid var(--brand); color: #cbd5e1; }
+    #toast {
+      position: fixed; right: 20px; bottom: 20px; max-width: min(460px, calc(100vw - 40px)); padding: 11px 14px; border-radius: 10px;
+      font-size: 12.5px; line-height: 1.6; display: none; z-index: 20; border: 1px solid var(--line);
+      background: #131c2c; color: var(--text); box-shadow: 0 8px 24px rgba(0,0,0,.35);
+    }
+    #toast.ok { border-color: var(--ok); }
+    #toast.bad { border-color: var(--bad); }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <h1>FastAPI + LangGraph · Agent 轻编排（Java 主后端 + Python 轻旁路）</h1>
+  <div class="sub">
+    真实 <code>langgraph.StateGraph</code> 构图：意图路由 → 知识问答 / 建工单（<b>HITL 人工审批断点</b>）/ 排查循环（<b>最大步数护栏</b>）。
+    默认离线确定性节点，不需要 API Key；右侧代码锚点行号取自 <code>d10_langgraph_agent/app.py</code>。
+  </div>
+  <div class="mode-bar">
+    <span class="mode-badge">离线确定性节点 · 无需 API Key</span>
+    <span class="mode-note" id="mode-note">—</span>
+  </div>
+
+  <div class="layout">
+    <div>
+      <div class="panel">
+        <div class="sec-head">
+          <h3>① 三条路径：直出 / 人工审批 / 熔断收口</h3>
+          <small id="run-meta">—</small>
+        </div>
+        <div class="controls">
+          <span class="field">问题 <input id="in-message" class="wide" value="退货的退款多久到账"/></span>
+          <span class="field">业务步数上限
+            <select id="in-max">
+              <option value="1">1</option>
+              <option value="2">2</option>
+              <option value="3">3</option>
+              <option value="4" selected>4</option>
+              <option value="6">6</option>
+            </select>
+          </span>
+          <button id="btn-run">运行图</button>
+          <button class="ghost" id="btn-reset">重置演示数据</button>
+        </div>
+        <div class="controls" id="presets"></div>
+        <div class="trace" id="trace"><div class="empty">还没有执行。点上面的预设或「运行图」。</div></div>
+        <div id="approve-slot"></div>
+        <div class="result" id="res-run">三条路径都走同一张图：区别只在意图分类和条件边。</div>
+      </div>
+
+      <div class="panel">
+        <div class="sec-head">
+          <h3>② 工单表（只有人工批准才会写入）</h3>
+          <small id="ticket-meta">—</small>
+        </div>
+        <div class="table-wrap">
+          <table class="grid">
+            <thead><tr><th>工单号</th><th>标题</th><th>类型</th><th>优先级</th><th>状态</th></tr></thead>
+            <tbody id="tickets-body"><tr><td colspan="5" class="empty">还没有工单</td></tr></tbody>
+          </table>
+        </div>
+        <div class="hint">驳回路径只丢弃草稿：<code>prepare_ticket</code> 从来不写库，写库只在 <code>commit_ticket</code>。</div>
+      </div>
+
+      <div class="panel">
+        <div class="sec-head">
+          <h3>③ Java → Python 实际调用</h3>
+          <small>traceId 通过 <code>X-Trace-Id</code> 透传</small>
+        </div>
+        <p><a href="http://127.0.0.1:18089/#agent-bridge">打开 Java 入口发起演示</a></p>
+        <pre class="json" id="contract-req">—</pre>
+        <pre class="json" id="contract-res">—</pre>
+        <div class="hint" id="contract-rules">—</div>
+      </div>
+    </div>
+
+    <aside class="col-code">
+      <div class="panel">
+        <div class="sec-head">
+          <h3>关键代码锚点（随操作 / Tab 切换）</h3>
+          <small id="code-file">—</small>
+        </div>
+        <div class="code-tabs" id="code-tabs"></div>
+        <div class="code-box" id="code-box"></div>
+        <div class="code-note" id="code-note"></div>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<div id="toast"></div>
+<script src="code-anchors.js"></script>
+<script>
+  const CODE = window.DEMO_CODE || {};
+  const state = { last: null, pendingThread: null, overview: null };
+
+  const els = {
+    modeNote: document.getElementById('mode-note'),
+    message: document.getElementById('in-message'),
+    maxSteps: document.getElementById('in-max'),
+    presets: document.getElementById('presets'),
+    trace: document.getElementById('trace'),
+    approveSlot: document.getElementById('approve-slot'),
+    resRun: document.getElementById('res-run'),
+    runMeta: document.getElementById('run-meta'),
+    ticketsBody: document.getElementById('tickets-body'),
+    ticketMeta: document.getElementById('ticket-meta'),
+    contractReq: document.getElementById('contract-req'),
+    contractRes: document.getElementById('contract-res'),
+    contractRules: document.getElementById('contract-rules'),
+    codeTabs: document.getElementById('code-tabs'),
+    codeBox: document.getElementById('code-box'),
+    codeFile: document.getElementById('code-file'),
+    codeNote: document.getElementById('code-note'),
+    toast: document.getElementById('toast')
+  };
+
+  const PHASE_LABEL = {
+    ROUTE: '路由', DRAFT: '草稿', APPROVAL: '人工审批', COMMIT: '落库',
+    ANSWER: '作答', SCAN: '排查', GUARD: '护栏'
+  };
+
+  function el(tag, cls, text) {
+    const node = document.createElement(tag);
+    if (cls) { node.className = cls; }
+    if (text !== undefined && text !== null) { node.textContent = String(text); }
+    return node;
+  }
+
+  function badge(value, cls) {
+    return el('span', 'badge ' + (cls || ''), value);
+  }
+
+  async function api(path, options) {
+    const opt = options || {};
+    const headers = Object.assign({}, opt.headers || {});
+    if (opt.body) { headers['Content-Type'] = 'application/json'; }
+    const res = await fetch(path, Object.assign({}, opt, { headers }));
+    const text = await res.text();
+    let payload;
+    try { payload = text ? JSON.parse(text) : {}; } catch (e) { payload = { message: text }; }
+    return { ok: res.ok, status: res.status, payload: payload };
+  }
+
+  let toastTimer = null;
+  function toast(title, detail, kind) {
+    els.toast.replaceChildren();
+    els.toast.appendChild(el('b', '', title));
+    if (detail) { els.toast.appendChild(el('br')); els.toast.appendChild(document.createTextNode(detail)); }
+    els.toast.className = kind || '';
+    els.toast.style.display = 'block';
+    if (toastTimer) { clearTimeout(toastTimer); }
+    toastTimer = setTimeout(() => { els.toast.style.display = 'none'; }, 7000);
+  }
+
+  function result(text, kind) {
+    els.resRun.textContent = text;
+    els.resRun.className = 'result' + (kind ? ' ' + kind : '');
+  }
+
+  function bizMessage(r) {
+    const biz = r.payload.bizCode ? ' · ' + r.payload.bizCode : '';
+    return 'HTTP ' + r.status + biz + ' · ' + (r.payload.message || '') + ' · traceId ' + (r.payload.traceId || '-');
+  }
+
+  function showCode(key) {
+    const spec = CODE[key];
+    if (!spec) { return; }
+    els.codeFile.textContent = spec.file;
+    els.codeNote.textContent = spec.note;
+    els.codeBox.replaceChildren();
+    spec.lines.forEach(line => {
+      const hl = line.hl === 'ok' ? ' hl-ok' : (line.hl === 'bad' ? ' hl-bad' : '');
+      if (line.c) {
+        const c = el('div', 'code-line comment-row' + hl);
+        c.appendChild(el('span', 'ln', '·'));
+        c.appendChild(el('span', '', line.c));
+        els.codeBox.appendChild(c);
+      }
+      const row = el('div', 'code-line' + hl);
+      row.appendChild(el('span', 'ln', line.n));
+      row.appendChild(el('span', '', line.t));
+      els.codeBox.appendChild(row);
+    });
+    els.codeTabs.querySelectorAll('button').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.code === key);
+    });
+  }
+
+  function renderTabs() {
+    els.codeTabs.replaceChildren();
+    Object.keys(CODE).forEach(key => {
+      const btn = el('button', 'tab', CODE[key].title);
+      btn.type = 'button';
+      btn.dataset.code = key;
+      btn.addEventListener('click', () => showCode(key));
+      els.codeTabs.appendChild(btn);
+    });
+  }
+
+  function renderTrace(steps) {
+    els.trace.replaceChildren();
+    (steps || []).forEach(step => {
+      const ok = step.status === 'OK';
+      const row = el('div', 'step ' + (ok ? 's-ok' : 's-blocked'));
+      row.appendChild(el('span', 'ph', PHASE_LABEL[step.phase] || step.phase));
+      row.appendChild(el('span', 'mk', ok ? '✓' : '✕'));
+      row.appendChild(el('span', 'dt', step.detail));
+      els.trace.appendChild(row);
+    });
+    if (!els.trace.children.length) {
+      els.trace.appendChild(el('div', 'empty', '这条路径没有产生任何节点执行记录。'));
+    }
+  }
+
+  function renderApprove(data) {
+    els.approveSlot.replaceChildren();
+    if (!data.interrupt) { return; }
+    const draft = data.interrupt.draft || {};
+    const box = el('div', 'approve-box');
+    box.appendChild(el('h4', '', '⏸ 图已挂起：PENDING_APPROVAL（线程已释放，等人工结论）'));
+    box.appendChild(el('div', 'kv', '草稿 ' + (draft.id || '-') + ' · ' + (draft.title || '-')
+      + ' · 类型 ' + (draft.type || '-') + ' · 状态 ' + (draft.status || '-')));
+    box.appendChild(el('div', 'kv', '中断原因：' + (data.interrupt.reason || '-')));
+    const row = el('div', 'controls');
+    row.style.marginTop = '8px';
+    const note = el('input');
+    note.type = 'text';
+    note.placeholder = '审批备注（可选）';
+    note.style.padding = '6px 8px';
+    note.style.borderRadius = '8px';
+    note.style.border = '1px solid var(--line)';
+    note.style.background = '#101a2b';
+    note.style.color = '#e6edf7';
+    note.style.minWidth = '180px';
+    const approve = el('button', 'ok', '批准并落库');
+    const reject = el('button', 'danger', '驳回');
+    approve.addEventListener('click', () => resume('approve', note.value));
+    reject.addEventListener('click', () => resume('reject', note.value));
+    row.appendChild(note);
+    row.appendChild(approve);
+    row.appendChild(reject);
+    box.appendChild(row);
+    els.approveSlot.appendChild(box);
+  }
+
+  async function run(message, codeKey) {
+    showCode(codeKey || 'build');
+    const q = message || els.message.value.trim();
+    if (!q) {
+      result('请先输入问题。', 'bad');
+      return;
+    }
+    els.message.value = q;
+    const maxSteps = parseInt(els.maxSteps.value, 10) || 4;
+    const r = await api('/api/run', { method: 'POST', body: JSON.stringify({ message: q, maxSteps: maxSteps }) });
+    if (!r.ok) {
+      result('⛔ 运行失败：' + bizMessage(r), 'bad');
+      renderTrace([]);
+      return;
+    }
+    const data = r.payload.data || {};
+    state.last = data;
+    state.pendingThread = data.status === 'PENDING_APPROVAL' ? data.threadId : null;
+    renderTrace(data.trace);
+    renderApprove(data);
+    els.runMeta.textContent = data.threadId + ' · ' + data.status + ' · ' + (data.steps || 0) + ' 步';
+    if (data.status === 'PENDING_APPROVAL') {
+      result('⏸ 已挂起：工单草稿还没落库，请在下方卡点选择「批准」或「驳回」。', 'warn');
+    } else if (data.status === 'MAX_STEPS_EXCEEDED') {
+      result('🛑 熔断收口：' + (data.answer || ''), 'warn');
+    } else if (data.status === 'NO_EVIDENCE') {
+      result('⚠️ 没有依据，安全拒答：' + (data.answer || ''), 'warn');
+    } else {
+      result('✅ ' + (data.answer || '执行完成'), 'ok');
+    }
+    loadTickets();
+  }
+
+  async function resume(decision, note) {
+    showCode('resume');
+    if (!state.pendingThread) {
+      toast('当前没有待审批会话', '先跑一次「建工单」路径', 'bad');
+      return;
+    }
+    const r = await api('/api/resume', {
+      method: 'POST',
+      body: JSON.stringify({ threadId: state.pendingThread, decision: decision, note: note || '' })
+    });
+    if (!r.ok) {
+      result('⛔ 恢复失败：' + bizMessage(r), 'bad');
+      return;
+    }
+    const data = r.payload.data || {};
+    state.pendingThread = null;
+    renderTrace(data.trace);
+    els.approveSlot.replaceChildren();
+    els.runMeta.textContent = data.threadId + ' · ' + data.status + ' · ' + (data.steps || 0) + ' 步';
+    if (data.status === 'COMPLETED') {
+      result('✅ 人工批准后恢复执行：' + (data.answer || ''), 'ok');
+      toast('已批准并落库', '工单 ' + ((data.ticket || {}).id || '') + ' 已进入队列', 'ok');
+    } else {
+      result('🚫 人工驳回：' + (data.answer || ''), 'bad');
+      toast('已驳回', '草稿丢弃，未写入工单表', 'bad');
+    }
+    loadTickets();
+  }
+
+  function renderPresets() {
+    const presets = [
+      { label: '① 常规咨询（只读直出）', q: '退货的退款多久到账', code: 'knowledge' },
+      { label: '② 建工单（HITL 审批）', q: '客户要投诉物流，帮我转成工单', code: 'approval' },
+      { label: '③ 排查循环（步数熔断）', q: '排查一下订单为什么一直失败', code: 'guard' },
+      { label: '④ 无依据（安全拒答）', q: '帮我算一下明年的年终奖', code: 'knowledge' }
+    ];
+    els.presets.replaceChildren();
+    presets.forEach(item => {
+      const btn = el('button', 'chip-btn', item.label);
+      btn.type = 'button';
+      btn.addEventListener('click', () => run(item.q, item.code));
+      els.presets.appendChild(btn);
+    });
+  }
+
+  async function loadTickets() {
+    const r = await api('/api/tickets');
+    if (!r.ok) { return; }
+    const rows = (r.payload.data || {}).tickets || [];
+    els.ticketMeta.textContent = rows.length + ' 张';
+    els.ticketsBody.replaceChildren();
+    rows.forEach(row => {
+      const tr = el('tr');
+      tr.appendChild(el('td', 'mono', row.id));
+      tr.appendChild(el('td', '', row.title));
+      tr.appendChild(el('td', '', row.type));
+      tr.appendChild(el('td', '', row.priority));
+      const st = el('td');
+      st.appendChild(badge(row.status, row.status === 'OPEN' ? 's-ok' : 's-warn'));
+      tr.appendChild(st);
+      els.ticketsBody.appendChild(tr);
+    });
+    if (!rows.length) {
+      const tr = el('tr');
+      const td = el('td', 'empty', '还没有工单（只有人工批准才会写入）');
+      td.colSpan = 5;
+      tr.appendChild(td);
+      els.ticketsBody.appendChild(tr);
+    }
+  }
+
+  async function loadContract() {
+    const r = await api('/api/contract');
+    if (!r.ok) { return; }
+    const d = r.payload.data || {};
+    els.contractReq.textContent = JSON.stringify(d.request, null, 2);
+    els.contractRes.textContent = JSON.stringify(d.response, null, 2);
+    els.contractRules.replaceChildren();
+    (d.rules || []).forEach(rule => {
+      els.contractRules.appendChild(el('div', '', '· ' + rule));
+    });
+  }
+
+  async function loadOverview() {
+    const r = await api('/api/overview');
+    if (!r.ok) {
+      els.modeNote.textContent = bizMessage(r);
+      return;
+    }
+    state.overview = r.payload.data;
+    const d = state.overview;
+    els.modeNote.textContent = '引擎 ' + d.engine + ' · 节点 ' + (d.graph.nodes || []).length
+      + ' 个 · 默认 maxSteps ' + d.maxStepsDefault + ' · 待审批 ' + (d.pending || []).length + ' 个';
+  }
+
+  document.getElementById('btn-run').addEventListener('click', () => run(null, 'route'));
+  document.getElementById('btn-reset').addEventListener('click', async () => {
+    const r = await api('/api/reset', { method: 'POST' });
+    if (r.ok) {
+      toast('演示数据已复位', '工单、会话登记与检查点全部清空', 'ok');
+      state.pendingThread = null;
+      els.trace.replaceChildren();
+      els.trace.appendChild(el('div', 'empty', '还没有执行。点上面的预设。'));
+      els.approveSlot.replaceChildren();
+      result('已复位。三条路径都可以重新演示。', '');
+      loadTickets();
+      loadOverview();
+    } else {
+      toast('复位失败', r.payload.message || '', 'bad');
+    }
+  });
+
+  (async function init() {
+    renderTabs();
+    if (Object.keys(CODE).length) { showCode(Object.keys(CODE)[0]); }
+    renderPresets();
+    await loadOverview();
+    await loadContract();
+    await loadTickets();
+    await run('退货的退款多久到账', 'knowledge');
+  })();
+</script>
+</body>
+</html>

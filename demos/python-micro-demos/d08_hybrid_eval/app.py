@@ -343,6 +343,8 @@ def run_eval() -> dict[str, Any]:
             "unanswerable": unanswerable,
             "avgResults": round(results_total / len(QUESTIONS), 2),
         }
+        if mode == "hybrid":
+            summary[mode]["falseRefusalRate"] = round((answerable - answered) / answerable, 4) if answerable else 0.0
 
     return {
         "questions": len(QUESTIONS),
@@ -352,6 +354,7 @@ def run_eval() -> dict[str, Any]:
             "recall5": "正确答案出现在前 5 条的问题数 / 可回答问题数",
             "citationRate": "回答引用了正确文档的问题数 / 可回答问题数（仅混合模式统计）",
             "refusalRate": "无答案问题被正确拒答的比例（越高越好）",
+            "falseRefusalRate": "可回答问题被拒答的比例（仅混合模式统计）",
         },
     }
 

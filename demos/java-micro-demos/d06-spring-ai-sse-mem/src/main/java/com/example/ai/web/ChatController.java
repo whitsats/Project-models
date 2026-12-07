@@ -8,6 +8,7 @@ import com.example.ai.service.ExtractionService;
 import com.example.ai.service.MemoryService;
 import com.example.ai.service.TimeoutDemoService;
 import com.example.ai.support.BizException;
+import jakarta.servlet.http.HttpServletResponse;
 import com.example.ai.web.dto.Requests;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -89,7 +90,8 @@ public class ChatController {
     @GetMapping(value = "/chat/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter stream(@RequestParam String sessionId,
                              @RequestParam String message,
-                             @RequestParam(required = false) Integer window) {
+                             @RequestParam(required = false) Integer window,
+                             HttpServletResponse response) {
         requireText(sessionId, "sessionId", "BAD_SESSION");
         requireText(message, "message", "BAD_MESSAGE");
         if (message.length() > 2000) {
@@ -98,7 +100,9 @@ public class ChatController {
         if (window != null) {
             requireRange(window, 1, 20, "window", "BAD_WINDOW");
         }
-        return chat.stream(sessionId.trim(), message.trim(), window);
+        SseEmitter stream = chat.stream(sessionId.trim(), message.trim(), window);
+        response.setHeader("X-Accel-Buffering", "no");
+        return stream;
     }
 
     @PostMapping("/chat/stop")

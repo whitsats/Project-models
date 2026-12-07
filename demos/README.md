@@ -17,30 +17,56 @@ demos/
 │   ├── d05-deep-paging-export/  # D5 百万行深分页 + 异步报表导出（M7）
 │   ├── d06-spring-ai-sse-mem/   # D6 Spring AI + 会话记忆 + SSE 流式与降级（M8+M9）
 │   ├── d07-rag-citation-acl/    # D7 企业知识库一镜双演：引用流式 + 检索前权限拒答（M10+M11）
-│   └── d09-tool-mcp-query/      # D9 Spring AI Tool Calling + MCP 连接业务查数（M12）
+│   └── d09-tool-mcp-query/      # D9 Tool Calling + 最小 MCP 服务：只读查数/写操作拦截/Schema 校验（M12）
 └── python-micro-demos/          # uv 共享虚拟环境（强制锁定 Python 3.12）
     ├── pyproject.toml
     ├── .python-version          # 3.12
     ├── d08_hybrid_eval/         # D8 混合检索三列对比（向量/BM25/RRF）+ 20 题评测小台（M10+M14）
-    └── d10_langgraph_agent/     # D10 FastAPI + LangGraph 轻编排状态机 + 人工确认断点（M13）
+    └── d10_langgraph_agent/     # D10 FastAPI + LangGraph 真实 StateGraph：HITL 断点 + 步数护栏（M13）
 ```
 
 ## 冻结清单（D1–D10）
 
-| 编号 | 目录名 | 对应模块 | 语言 | 体量 | 状态 |
+| 编号 | 目录名 | 对应模块 | 语言 | 端口 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| `D1` | `java-micro-demos/d01-approval-acl` | `M1`+`M2`+`M3` | Java | 小 | ✅ 已定稿（Gate 3A 通过） |
-| `D2` | `java-micro-demos/d02-inventory-oversell` | `M4` | Java | 小 | ✅ 已定稿（Gate 2 通过） |
-| `D3` | `java-micro-demos/d03-idempotency-mq` | `M5` | Java | 小 | ✅ 已定稿（Gate 3B 通过） |
-| `D4` | `java-micro-demos/d04-redis-consistency` | `M6` | Java | 小 | ✅ 已定稿（Gate 3B 通过） |
-| `D5` | `java-micro-demos/d05-deep-paging-export` | `M7` | Java | 小 | ✅ 已定稿（Gate 3B 通过） |
-| `D6` | `java-micro-demos/d06-spring-ai-sse-mem` | `M8`+`M9` | Java | 小 | ✅ 已定稿（Batch C 交付，`18086`，待 `Gate 3C` 抽审） |
-| `D7` | `java-micro-demos/d07-rag-citation-acl` | `M10`+`M11` | Java | 中 | ✅ 已定稿（Batch C 交付，`18087`，待 `Gate 3C` 抽审） |
-| `D8` | `python-micro-demos/d08_hybrid_eval` | `M10`+`M14` | Python | 小 | ✅ 已定稿（Batch C 交付，`18088`，待 `Gate 3C` 抽审） |
-| `D9` | `java-micro-demos/d09-tool-mcp-query` | `M12` | Java | 小 | 待开发 |
-| `D10` | `python-micro-demos/d10_langgraph_agent` | `M13` | Python | 小 | 待开发 |
+| `D1` | `java-micro-demos/d01-approval-acl` | `M1`+`M2`+`M3` | Java | — | ✅ 已定稿（`Gate 3A` 通过） |
+| `D2` | `java-micro-demos/d02-inventory-oversell` | `M4` | Java | — | ✅ 已定稿（`Gate 2` 通过） |
+| `D3` | `java-micro-demos/d03-idempotency-mq` | `M5` | Java | — | ✅ 已定稿（`Gate 3B` 通过） |
+| `D4` | `java-micro-demos/d04-redis-consistency` | `M6` | Java | — | ✅ 已定稿（`Gate 3B` 通过） |
+| `D5` | `java-micro-demos/d05-deep-paging-export` | `M7` | Java | — | ✅ 已定稿（`Gate 3B` 通过） |
+| `D6` | `java-micro-demos/d06-spring-ai-sse-mem` | `M8`+`M9` | Java | `18086` | ✅ 已定稿（`Gate 3C` 通过） |
+| `D7` | `java-micro-demos/d07-rag-citation-acl` | `M10`+`M11` | Java | `18087` | ✅ 已定稿（`Gate 3C` 通过） |
+| `D8` | `python-micro-demos/d08_hybrid_eval` | `M10`+`M14` | Python | `18088` | ✅ 已定稿（`Gate 3C` 通过） |
+| `D9` | `java-micro-demos/d09-tool-mcp-query` | `M12` | Java | `18089` | ✅ 已定稿（`Gate 3D` 通过） |
+| `D10` | `python-micro-demos/d10_langgraph_agent` | `M13` | Python | `18090` | ✅ 已定稿（`Gate 3D` 通过） |
+
+## D9 / D10 快速启动
+
+```bash
+# D9：零 Key 离线可跑（默认绑定 127.0.0.1）
+mvn -q -f demos/java-micro-demos/pom.xml -pl d09-tool-mcp-query clean package -DskipTests
+java -jar demos/java-micro-demos/d09-tool-mcp-query/target/d09-tool-mcp-query.jar
+# 打开 http://127.0.0.1:18089/
+
+# D10：复用共享 uv 环境（Python 3.12）
+cd demos/python-micro-demos
+uv run uvicorn d10_langgraph_agent.app:app --host 127.0.0.1 --port 18090
+# 打开 http://127.0.0.1:18090/
+```
+
+- `D9` 默认是**离线规则决策器**，页头显式标注；配置 `demos/.env` 的 `OPENAI_BASE_URL` / `OPENAI_API_KEY` / `OPENAI_CHAT_MODEL` 后切换为真实 function calling，工具执行仍受 MCP 白名单约束。
+- `D10` 默认是**离线确定性节点**（路由/知识问答/工单均为规则实现），HITL 挂起恢复与步数护栏是真实 `langgraph` 行为。
+
+## 同屏代码锚点生成（提交前必跑）
+
+```bash
+node demos/java-micro-demos/tools/gen-code-anchors.mjs --check    # D3–D9，mismatches=0
+py -3 demos/python-micro-demos/tools/gen_code_anchors.py --check  # D8/D10，mismatches=0
+```
 
 ## 安全与验证硬标准
 
-- 所有密钥统一走 `.env` / 环境变量，严禁明文入库。D6 读取 `demos/.env`。无有效配置时使用离线 Mock，填写 `OPENAI_API_KEY`、`OPENAI_BASE_URL`、`OPENAI_CHAT_MODEL` 后用 Spring AI 调用模型。Base URL 保留服务的版本前缀，如 `/v1`。
-- 每个微 Demo 交付前必须实测编译、启动并跑通演示步骤，演示网页**标配同屏关键代码展示面板**（随按钮/模式联动切换并高亮核心语句，**逐行配大白话中文注释**，标注真实源码文件名与行号，无需切 IDE 即可授课）。
+- 所有密钥统一走 `.env` / 环境变量，严禁明文入库。无有效配置时使用离线 Mock，并在页头显式标注。
+- 演示服务默认绑定 `127.0.0.1`；统一响应壳 `{code, bizCode, message, data, traceId}`；坏参数/坏 JSON/缺 `Content-Type`/错方法/未知路由一律 4xx（JSON），绝不 500；提供真实 `POST /api/reset`。
+- D9 在 `18089/mcp` 提供本机 Streamable HTTP，在线用 Spring AI，零 Key 时由规则选择工具。D9 页面「Java → Python Agent」可调用 `18090` 的 D10。旁路地址和超时可用 `D10_BASE_URL`、`D10_TIMEOUT_MS` 覆盖。
+- 每个微 Demo 交付前必须实测编译、启动、跑通演示步骤，并确保演示网页**同屏关键代码锚点**行号与源码逐字一致（`mismatches=0`）。

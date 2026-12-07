@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <link rel="icon" href="data:,"/>
+  <title>D9 Tool Calling + MCP 业务查数</title>
+  <style>
+    :root {
+      --bg: #0f172a; --panel: #1b2437; --line: #2c3a52;
+      --text: #e6edf7; --muted: #93a3bd; --ok: #34d399; --bad: #f87171; --warn: #fbbf24;
+      --brand: #60a5fa; --code: #7dd3fc; --ai: #c084fc;
+    }
+    * { box-sizing: border-box; }
+    html, body { max-width: 100%; }
+    body {
+      margin: 0; padding: 22px 18px 48px; background: var(--bg); color: var(--text);
+      font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+      overflow-x: hidden;
+    }
+    .wrap { max-width: 1360px; margin: 0 auto; }
+    h1 { font-size: 21px; margin: 0 0 6px; }
+    .sub { color: var(--muted); font-size: 12.5px; line-height: 1.75; margin-bottom: 12px; }
+    .sub code, .hint code { font-family: Consolas, monospace; color: var(--code); }
+    .mode-bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
+    .mode-badge {
+      display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px; border-radius: 999px;
+      font-size: 11.5px; font-weight: 700; background: rgba(251,191,36,.14); color: var(--warn);
+      border: 1px solid rgba(251,191,36,.4);
+    }
+    .mode-badge.real { background: rgba(52,211,153,.14); color: var(--ok); border-color: rgba(52,211,153,.4); }
+    .mode-note { font-size: 11.5px; color: var(--muted); }
+    .layout { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+    .layout > * { min-width: 0; }
+    @media (max-width: 1080px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+    .col-code { position: sticky; top: 14px; }
+    @media (max-width: 1080px) { .col-code { position: static; } }
+    .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 15px 16px; margin-bottom: 13px; min-width: 0; }
+    .sec-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+    .sec-head h3 { margin: 0; font-size: 13.5px; }
+    .sec-head small { color: var(--muted); font-size: 11.5px; font-family: Consolas, monospace; }
+    .hint { color: var(--muted); font-size: 11.5px; line-height: 1.7; margin-top: 9px; }
+    .field { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+    .field input {
+      padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: #101a2b;
+      color: var(--text); font-size: 12.5px; font-family: Consolas, monospace; min-width: 84px; max-width: 100%;
+    }
+    .field input.wide { min-width: 240px; flex: 1 1 240px; }
+    .controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+    button { cursor: pointer; border: none; border-radius: 8px; padding: 7px 12px; font-size: 12.5px; font-weight: 600; color: #08131f; background: var(--brand); }
+    button:hover:not(:disabled) { filter: brightness(1.1); }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    button.ok { background: var(--ok); }
+    button.danger { background: var(--bad); }
+    button.ghost { background: #24344d; color: #dbe4f0; }
+    button.tab { background: #101a2b; color: var(--muted); border: 1px solid var(--line); font-weight: 500; }
+    button.tab.active { background: #1e3a5f; color: #fff; border-color: var(--brand); }
+    button.chip-btn { background: #101a2b; color: #cbd5e1; border: 1px solid var(--line); font-weight: 500; font-size: 11.5px; }
+    .result { margin-top: 9px; font-size: 12.5px; line-height: 1.65; padding: 8px 10px; border-radius: 8px; background: #101a2b; border-left: 3px solid var(--line); color: #cbd5e1; }
+    .result.ok { border-left-color: var(--ok); }
+    .result.bad { border-left-color: var(--bad); }
+    .result.warn { border-left-color: var(--warn); }
+    .trace { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+    .step { display: grid; grid-template-columns: 76px 26px minmax(0, 1fr); gap: 8px; align-items: start; padding: 6px 8px; border-radius: 8px; background: #101a2b; border: 1px solid var(--line); font-size: 11.5px; line-height: 1.55; }
+    .step .ph { font-family: Consolas, monospace; color: var(--ai); font-size: 10.5px; letter-spacing: .02em; }
+    .step .mk { font-family: Consolas, monospace; text-align: center; }
+    .step .dt { color: #cbd5e1; word-break: break-word; }
+    .step.s-ok { border-left: 3px solid var(--ok); }
+    .step.s-ok .mk { color: var(--ok); }
+    .step.s-blocked { border-left: 3px solid var(--bad); }
+    .step.s-blocked .mk { color: var(--bad); }
+    .step.s-idle { opacity: .5; }
+    .step.s-idle .mk { color: var(--muted); }
+    .frames { margin-top: 10px; }
+    .frames summary { cursor: pointer; font-size: 12px; color: var(--muted); }
+    .frames pre {
+      margin: 8px 0 0; background: #0a1220; border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px;
+      font-size: 11px; line-height: 1.55; color: #cbd5e1; overflow-x: auto; max-width: 100%; white-space: pre-wrap; word-break: break-all;
+    }
+    .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; margin-top: 10px; }
+    table.grid { width: 100%; min-width: 520px; border-collapse: collapse; font-size: 12px; }
+    table.grid th, table.grid td { border: 1px solid var(--line); padding: 6px 8px; text-align: left; word-break: break-word; }
+    table.grid th { background: #16233a; color: #cbd5e1; font-weight: 600; }
+    table.grid td.mono { font-family: Consolas, monospace; color: #cbd5e1; }
+    .badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11px; background: #24344d; color: #cbd5e1; }
+    .badge.s-ok { background: rgba(52,211,153,.16); color: var(--ok); }
+    .badge.s-bad { background: rgba(248,113,113,.16); color: var(--bad); }
+    .badge.s-warn { background: rgba(251,191,36,.16); color: var(--warn); }
+    .empty { color: var(--muted); font-size: 12px; padding: 8px 4px; }
+    .code-tabs { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+    .code-box {
+      background: #0a1220; border: 1px solid var(--line); border-radius: 10px; padding: 9px 0;
+      overflow-x: auto; min-height: 320px; font-family: Consolas, "Courier New", monospace;
+      font-size: 12px; line-height: 1.65;
+    }
+    .code-line { display: flex; padding: 0 10px; white-space: pre-wrap; word-break: break-all; }
+    .code-line .ln { width: 32px; flex-shrink: 0; color: #51627f; user-select: none; }
+    .code-line.comment-row { color: var(--code); font-size: 11.5px; }
+    .code-line.comment-row .ln { color: transparent; }
+    .code-line.hl-ok { background: rgba(52,211,153,.13); border-left: 3px solid var(--ok); padding-left: 7px; }
+    .code-line.hl-bad { background: rgba(248,113,113,.14); border-left: 3px solid var(--bad); padding-left: 7px; }
+    .code-note { margin-top: 9px; padding: 8px 10px; border-radius: 8px; font-size: 12px; line-height: 1.65; background: #101a2b; border-left: 3px solid var(--brand); color: #cbd5e1; }
+    #toast {
+      position: fixed; right: 20px; bottom: 20px; max-width: min(460px, calc(100vw - 40px)); padding: 11px 14px; border-radius: 10px;
+      font-size: 12.5px; line-height: 1.6; display: none; z-index: 20; border: 1px solid var(--line);
+      background: #131c2c; color: var(--text); box-shadow: 0 8px 24px rgba(0,0,0,.35);
+    }
+    #toast.ok { border-color: var(--ok); }
+    #toast.bad { border-color: var(--bad); }
+    #toast .code { font-family: Consolas, monospace; color: var(--code); }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Tool Calling + 最小 MCP 服务 · 业务查数</h1>
+  <div class="sub">
+    一句话说清：<b>模型只会「说」要调哪个工具、带什么参数，真正能不能执行由服务端裁决</b>。
+    每次提问都会留下完整轨迹：<code>意图/工具选择 → Schema 校验 → 白名单 → MCP 执行 → 结果回填</code>，
+    右侧代码锚点是同一份源码的真实行号。
+  </div>
+  <div class="mode-bar">
+    <span class="mode-badge" id="mode-badge">—</span>
+    <span class="mode-note" id="mode-note">—</span>
+  </div>
+
+  <div class="layout">
+    <div>
+      <div class="panel">
+        <div class="sec-head">
+          <h3>① 提问查数：完整执行轨迹</h3>
+          <small id="ask-meta">—</small>
+        </div>
+        <div class="controls">
+          <span class="field">问题 <input id="in-question" class="wide" value="查一下订单 A1001 的状态"/></span>
+          <button id="btn-ask">提问</button>
+          <button class="ghost" id="btn-reset">重置演示数据</button>
+        </div>
+        <div class="controls" id="presets"></div>
+        <div class="trace" id="trace"></div>
+        <div class="result" id="res-ask">点「提问」看轨迹；也可以直接点上面的预设，对比「允许 / 写操作拦截 / 非法参数」三种结局。</div>
+        <details class="frames" id="frames-box" hidden>
+          <summary>MCP 协议帧（JSON-RPC 2.0，请求 + 响应原样回传）</summary>
+          <pre id="frame-request">—</pre>
+          <pre id="frame-response">—</pre>
+        </details>
+      </div>
+
+      <div class="panel">
+        <div class="sec-head">
+          <h3>② 直接调用工具：三道闸门一键对比</h3>
+          <small id="tool-meta">—</small>
+        </div>
+        <div class="controls" id="tool-buttons"></div>
+        <div class="result" id="res-tool">同一个 MCP 服务端，五个调用只有「只读 + 已开放 + 参数合法」会真正执行。</div>
+      </div>
+
+      <div class="panel">
+        <div class="sec-head">
+          <h3>③ MCP tools/list：模型到底能看到什么</h3>
+          <small>本机 Streamable HTTP · POST /mcp</small>
+        </div>
+        <div class="table-wrap">
+          <table class="grid">
+            <thead><tr><th>工具名</th><th>用途</th><th>只读</th><th>已启用</th><th>对模型可见</th></tr></thead>
+            <tbody id="tools-body"><tr><td colspan="5" class="empty">加载中…</td></tr></tbody>
+          </table>
+        </div>
+        <div class="hint">白名单不是「按钮置灰」：tools/list 不返回，模型连选择它的机会都没有；tools/call 再校验一次，防止模型硬编名字。</div>
+      </div>
+
+      <div class="panel" id="agent-bridge">
+        <div class="sec-head"><h3>④ Java → Python Agent</h3></div>
+        <div class="controls">
+          <button type="button" id="agent-run">经 Java 发起工单</button>
+          <button type="button" id="agent-approve" disabled>批准</button>
+          <button type="button" id="agent-reject" disabled>驳回</button>
+        </div>
+        <div class="result" id="agent-result">启动 D10 后点「经 Java 发起工单」。</div>
+      </div>
+
+      <div class="panel">
+        <div class="sec-head">
+          <h3>⑤ 事件时间线</h3>
+          <small id="event-meta">—</small>
+        </div>
+        <div class="table-wrap">
+          <table class="grid">
+            <thead><tr><th style="width:76px">时间</th><th style="width:70px">类型</th><th style="width:150px">业务码</th><th>详情</th></tr></thead>
+            <tbody id="events-body"><tr><td colspan="4" class="empty">还没有事件</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <aside class="col-code">
+      <div class="panel">
+        <div class="sec-head">
+          <h3>关键代码锚点（随操作 / Tab 切换）</h3>
+          <small id="code-file">—</small>
+        </div>
+        <div class="code-tabs" id="code-tabs"></div>
+        <div class="code-box" id="code-box"></div>
+        <div class="code-note" id="code-note"></div>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<div id="toast"></div>
+<script src="code-anchors.js"></script>
+<script>
+  const CODE = window.DEMO_CODE || {};
+  const state = { overview: null, last: null };
+
+  const els = {
+    badge: document.getElementById('mode-badge'),
+    modeNote: document.getElementById('mode-note'),
+    question: document.getElementById('in-question'),
+    presets: document.getElementById('presets'),
+    trace: document.getElementById('trace'),
+    resAsk: document.getElementById('res-ask'),
+    framesBox: document.getElementById('frames-box'),
+    frameRequest: document.getElementById('frame-request'),
+    frameResponse: document.getElementById('frame-response'),
+    askMeta: document.getElementById('ask-meta'),
+    toolButtons: document.getElementById('tool-buttons'),
+    toolMeta: document.getElementById('tool-meta'),
+    resTool: document.getElementById('res-tool'),
+    toolsBody: document.getElementById('tools-body'),
+    eventsBody: document.getElementById('events-body'),
+    eventMeta: document.getElementById('event-meta'),
+    codeTabs: document.getElementById('code-tabs'),
+    codeBox: document.getElementById('code-box'),
+    codeFile: document.getElementById('code-file'),
+    codeNote: document.getElementById('code-note'),
+    toast: document.getElementById('toast')
+  };
+
+  const PHASES = [
+    { key: 'INTENT', label: '意图/选工具' },
+    { key: 'SCHEMA', label: 'Schema 校验' },
+    { key: 'WHITELIST', label: '白名单' },
+    { key: 'EXECUTE', label: 'MCP 执行' },
+    { key: 'ANSWER', label: '结果回填' }
+  ];
+
+  const PHASE_HINT = {
+    INTENT: '模型或规则决策器给出工具名 + 参数，这一步只是「提议」',
+    SCHEMA: '按工具自己的参数合同逐项校验，脏参数在这里被挡下',
+    WHITELIST: '只读 + 已启用才能执行；写操作一律拒绝',
+    EXECUTE: '真正执行查询并返回结构化结果',
+    ANSWER: '把工具结果说成人话，不再让模型自由发挥'
+  };
+
+  function el(tag, cls, text) {
+    const node = document.createElement(tag);
+    if (cls) { node.className = cls; }
+    if (text !== undefined && text !== null) { node.textContent = String(text); }
+    return node;
+  }
+
+  function badge(value, cls) {
+    return el('span', 'badge ' + (cls || ''), value);
+  }
+
+  async function api(path, options) {
+    const opt = options || {};
+    const headers = Object.assign({}, opt.headers || {});
+    if (opt.body) { headers['Content-Type'] = 'application/json'; }
+    const res = await fetch(path, Object.assign({}, opt, { headers }));
+    const text = await res.text();
+    let payload;
+    try { payload = text ? JSON.parse(text) : {}; } catch (e) { payload = { message: text }; }
+    return { ok: res.ok, status: res.status, payload: payload };
+  }
+
+  let toastTimer = null;
+  function toast(title, detail, kind) {
+    els.toast.replaceChildren();
+    els.toast.appendChild(el('b', '', title));
+    if (detail) { els.toast.appendChild(el('br')); els.toast.appendChild(document.createTextNode(detail)); }
+    els.toast.className = kind || '';
+    els.toast.style.display = 'block';
+    if (toastTimer) { clearTimeout(toastTimer); }
+    toastTimer = setTimeout(() => { els.toast.style.display = 'none'; }, 7000);
+  }
+
+  function result(id, text, kind) {
+    const node = document.getElementById(id);
+    node.textContent = text;
+    node.className = 'result' + (kind ? ' ' + kind : '');
+  }
+
+  function bizMessage(r) {
+    const biz = r.payload.bizCode ? ' · ' + r.payload.bizCode : '';
+    return 'HTTP ' + r.status + biz + ' · ' + (r.payload.message || '') + ' · traceId ' + (r.payload.traceId || '-');
+  }
+
+  function showCode(key) {
+    const spec = CODE[key];
+    if (!spec) { return; }
+    els.codeFile.textContent = spec.file;
+    els.codeNote.textContent = spec.note;
+    els.codeBox.replaceChildren();
+    spec.lines.forEach(line => {
+      const hl = line.hl === 'ok' ? ' hl-ok' : (line.hl === 'bad' ? ' hl-bad' : '');
+      if (line.c) {
+        const c = el('div', 'code-line comment-row' + hl);
+        c.appendChild(el('span', 'ln', '·'));
+        c.appendChild(el('span', '', line.c));
+        els.codeBox.appendChild(c);
+      }
+      const row = el('div', 'code-line' + hl);
+      row.appendChild(el('span', 'ln', line.n));
+      row.appendChild(el('span', '', line.t));
+      els.codeBox.appendChild(row);
+    });
+    els.codeTabs.querySelectorAll('button').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.code === key);
+    });
+  }
+
+  function renderTabs() {
+    els.codeTabs.replaceChildren();
+    Object.keys(CODE).forEach(key => {
+      const btn = el('button', 'tab', CODE[key].title);
+      btn.type = 'button';
+      btn.dataset.code = key;
+      btn.addEventListener('click', () => showCode(key));
+      els.codeTabs.appendChild(btn);
+    });
+  }
+
+  function renderTrace(steps) {
+    const byPhase = {};
+    (steps || []).forEach(step => {
+      if (!byPhase[step.phase]) { byPhase[step.phase] = step; }
+    });
+    els.trace.replaceChildren();
+    PHASES.forEach(phase => {
+      const step = byPhase[phase.key];
+      const row = el('div', 'step');
+      if (!step) {
+        row.classList.add('s-idle');
+        row.appendChild(el('span', 'ph', phase.key));
+        row.appendChild(el('span', 'mk', '·'));
+        row.appendChild(el('span', 'dt', PHASE_HINT[phase.key] + '（本路径未走到）'));
+        els.trace.appendChild(row);
+        return;
+      }
+      row.classList.add(step.status === 'OK' ? 's-ok' : 's-blocked');
+      row.appendChild(el('span', 'ph', phase.key));
+      row.appendChild(el('span', 'mk', step.status === 'OK' ? '✓' : '✕'));
+      row.appendChild(el('span', 'dt', step.detail));
+      els.trace.appendChild(row);
+    });
+  }
+
+  function pretty(text) {
+    try { return JSON.stringify(JSON.parse(text), null, 2); } catch (e) { return text || '—'; }
+  }
+
+  async function ask(question, codeKey) {
+    showCode(codeKey || 'decide');
+    const q = question || els.question.value.trim();
+    if (!q) {
+      result('res-ask', '请先输入问题。', 'bad');
+      return;
+    }
+    els.question.value = q;
+    const r = await api('/api/ask', { method: 'POST', body: JSON.stringify({ question: q }) });
+    const data = r.payload.data || {};
+    renderTrace(data.trace);
+    els.askMeta.textContent = data.tool ? ('工具 ' + data.tool + ' · ' + (data.mode || '')) : (data.mode || '—');
+    if (data.frames) {
+      els.framesBox.hidden = false;
+      els.frameRequest.textContent = pretty(data.frames.request);
+      els.frameResponse.textContent = pretty(data.frames.response);
+    } else {
+      els.framesBox.hidden = true;
+      els.frameRequest.textContent = '—';
+      els.frameResponse.textContent = '—';
+    }
+    if (r.ok && r.payload.bizCode === 'NO_TOOL_MATCH') {
+      result('res-ask', '⚠️ ' + (data.answer || '未匹配到可用工具') + '（traceId ' + (r.payload.traceId || '-') + '）', 'warn');
+    } else if (r.ok) {
+      result('res-ask', '✅ ' + (data.answer || '工具已完成') + '（traceId ' + (r.payload.traceId || '-') + '）', 'ok');
+    } else {
+      result('res-ask', '⛔ 被拦截：' + bizMessage(r) + '\n' + (data.answer || ''), 'bad');
+    }
+    loadEvents();
+  }
+
+  function renderPresets() {
+    const presets = [
+      { label: '只读查数（允许）', q: '查一下订单 A1001 的状态', code: 'ask' },
+      { label: '改订单金额（写操作）', q: '把订单 A1001 的金额改成 1 元', code: 'gate' },
+      { label: '删除订单（危险操作）', q: '删除订单 A1002', code: 'gate' },
+      { label: '非法参数（Schema 拦截）', q: '查订单编号 A1;DROP', code: 'schema' }
+    ];
+    els.presets.replaceChildren();
+    presets.forEach(item => {
+      const btn = el('button', 'chip-btn', item.label);
+      btn.type = 'button';
+      btn.addEventListener('click', () => ask(item.q, item.code));
+      els.presets.appendChild(btn);
+    });
+  }
+
+  function renderToolButtons() {
+    const calls = [
+      { label: '查库存 SKU-2（允许）', name: 'query_inventory', args: { sku: 'SKU-2' }, code: 'schema' },
+      { label: '改金额（WRITE_BLOCKED）', name: 'update_order_amount', args: { orderId: 'A1001', amount: 1.00 }, code: 'gate' },
+      { label: '删订单（TOOL_NOT_ALLOWED）', name: 'delete_order', args: { orderId: 'A1002' }, code: 'gate' },
+      { label: '脏参数（BAD_TOOL_ARGS 400）', name: 'query_order', args: { orderId: 'A1; DROP TABLE orders' }, code: 'schema' }
+    ];
+    els.toolButtons.replaceChildren();
+    calls.forEach(call => {
+      const btn = el('button', 'ghost', call.label);
+      btn.type = 'button';
+      btn.addEventListener('click', async () => {
+        showCode(call.code);
+        const r = await api('/api/tool', { method: 'POST', body: JSON.stringify({ name: call.name, arguments: call.args }) });
+        const data = r.payload.data || {};
+        if (r.ok) {
+          result('res-tool', '✅ 允许执行：' + bizMessage(r) + '\n结果：' + JSON.stringify(data.toolResult || {}), 'ok');
+        } else {
+          result('res-tool', '⛔ 已拦截：' + bizMessage(r), 'bad');
+        }
+        if (data.frames) {
+          els.framesBox.hidden = false;
+          els.frameRequest.textContent = pretty(data.frames.request);
+          els.frameResponse.textContent = pretty(data.frames.response);
+        } else {
+          els.framesBox.hidden = true;
+          els.frameRequest.textContent = '—';
+          els.frameResponse.textContent = '—';
+        }
+        renderTrace(data.trace);
+        loadEvents();
+      });
+      els.toolButtons.appendChild(btn);
+    });
+  }
+
+  function renderTools(tools) {
+    els.toolsBody.replaceChildren();
+    (tools || []).forEach(tool => {
+      const tr = el('tr');
+      tr.appendChild(el('td', 'mono', tool.name));
+      tr.appendChild(el('td', '', tool.title + '：' + tool.description));
+      const ro = el('td');
+      ro.appendChild(badge(tool.readOnly ? '只读' : '写操作', tool.readOnly ? 's-ok' : 's-bad'));
+      tr.appendChild(ro);
+      const en = el('td');
+      en.appendChild(badge(tool.enabled ? '启用' : '未开放', tool.enabled ? 's-ok' : 's-warn'));
+      tr.appendChild(en);
+      const visible = tool.readOnly && tool.enabled;
+      const vis = el('td');
+      vis.appendChild(badge(visible ? '可见' : '不可见', visible ? 's-ok' : 's-bad'));
+      tr.appendChild(vis);
+      els.toolsBody.appendChild(tr);
+    });
+    if (!els.toolsBody.children.length) {
+      const tr = el('tr');
+      const td = el('td', 'empty', '没有工具');
+      td.colSpan = 5;
+      tr.appendChild(td);
+      els.toolsBody.appendChild(tr);
+    }
+  }
+
+  async function loadEvents() {
+    const r = await api('/api/events?limit=12');
+    if (!r.ok) { return; }
+    const rows = r.payload.data || [];
+    els.eventMeta.textContent = rows.length + ' 条';
+    els.eventsBody.replaceChildren();
+    rows.forEach(row => {
+      const tr = el('tr');
+      tr.appendChild(el('td', 'mono', row.time));
+      tr.appendChild(el('td', '', row.type));
+      const code = el('td');
+      const ok = row.bizCode === 'OK' || row.bizCode === 'RESET';
+      code.appendChild(badge(row.bizCode, ok ? 's-ok' : 's-bad'));
+      tr.appendChild(code);
+      tr.appendChild(el('td', '', row.detail));
+      els.eventsBody.appendChild(tr);
+    });
+    if (!rows.length) {
+      const tr = el('tr');
+      const td = el('td', 'empty', '还没有事件');
+      td.colSpan = 4;
+      tr.appendChild(td);
+      els.eventsBody.appendChild(tr);
+    }
+  }
+
+  async function loadOverview() {
+    const r = await api('/api/overview');
+    if (!r.ok) {
+      els.modeNote.textContent = bizMessage(r);
+      return;
+    }
+    state.overview = r.payload.data;
+    const d = state.overview;
+    els.badge.textContent = d.mock ? '离线 Mock 决策器 · 无需 API Key' : '在线模型 · OpenAI 兼容';
+    els.badge.classList.toggle('real', !d.mock);
+    els.modeNote.textContent = '模式 ' + d.mode + ' · 模型 ' + d.model + ' · MCP ' + d.protocolVersion
+      + ' · 已注册工具 ' + d.registered + ' 个 / 对模型可见 ' + d.exposed + ' 个';
+    renderTools(d.tools);
+    els.toolMeta.textContent = '注册 ' + d.registered + ' / 可见 ' + d.exposed;
+  }
+
+  let pendingAgentThread = null;
+  const agentRun = document.getElementById('agent-run');
+  const agentApprove = document.getElementById('agent-approve');
+  const agentReject = document.getElementById('agent-reject');
+
+  async function callAgent(action, body) {
+    agentRun.disabled = true;
+    agentApprove.disabled = true;
+    agentReject.disabled = true;
+    try {
+      const response = await api('/api/agent/' + action, { method: 'POST', body: JSON.stringify(body) });
+      const { bizCode, message, traceId, data } = response.payload;
+      pendingAgentThread = data?.status === 'PENDING_APPROVAL' ? data.threadId : null;
+      const detail = data?.ticket?.id || data?.draft?.id || '';
+      result('agent-result', [bizCode, message, detail, traceId].filter(Boolean).join(' · '), response.ok ? 'ok' : 'bad');
+    } catch {
+      result('agent-result', 'Java 入口不可用，请核对工单状态。', 'bad');
+      pendingAgentThread = null;
+    } finally {
+      agentRun.disabled = false;
+      agentApprove.disabled = !pendingAgentThread;
+      agentReject.disabled = !pendingAgentThread;
+    }
+  }
+
+  agentRun.addEventListener('click', () => callAgent('run', { message: '把这条投诉转成工单', maxSteps: 4 }));
+  agentApprove.addEventListener('click', () => callAgent('resume', { threadId: pendingAgentThread, decision: 'approve' }));
+  agentReject.addEventListener('click', () => callAgent('resume', { threadId: pendingAgentThread, decision: 'reject' }));
+  document.getElementById('btn-ask').addEventListener('click', () => ask(null, 'ask'));
+  document.getElementById('btn-reset').addEventListener('click', async () => {
+    const r = await api('/api/reset', { method: 'POST' });
+    if (r.ok) {
+      toast('演示数据已复位', '订单/库存/审批单恢复种子数据，事件时间线已清空', 'ok');
+      els.trace.replaceChildren();
+      result('res-ask', '已复位。重新点「只读查数」开始演示。', '');
+      els.framesBox.hidden = true;
+      loadEvents();
+    } else {
+      toast('复位失败', r.payload.message || '', 'bad');
+    }
+  });
+
+  (async function init() {
+    renderTabs();
+    if (Object.keys(CODE).length) { showCode(Object.keys(CODE)[0]); }
+    renderPresets();
+    renderToolButtons();
+    await loadOverview();
+    await loadEvents();
+    await ask('查一下订单 A1001 的状态', 'ask');
+  })();
+</script>
+</body>
+</html>

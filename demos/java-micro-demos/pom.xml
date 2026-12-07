@@ -27,6 +27,7 @@
     <module>d05-deep-paging-export</module>
     <module>d06-spring-ai-sse-mem</module>
     <module>d07-rag-citation-acl</module>
+    <module>d09-tool-mcp-query</module>
   </modules>
 
   <properties>

@@ -5,6 +5,7 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.ServletRequest;
 import jakarta.servlet.ServletResponse;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.MDC;
 import org.springframework.core.annotation.Order;
@@ -23,7 +24,9 @@ public class TraceIdFilter implements Filter {
     @Override
     public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain)
             throws IOException, ServletException {
-        String traceId = "tr-" + UUID.randomUUID().toString().substring(0, 8);
+        String incoming = request instanceof HttpServletRequest http ? http.getHeader("X-Trace-Id") : null;
+        String traceId = incoming != null && incoming.matches("[A-Za-z0-9._-]{1,64}")
+                ? incoming : "tr-" + UUID.randomUUID().toString().substring(0, 8);
         MDC.put(TraceIdHolder.KEY, traceId);
         if (response instanceof HttpServletResponse http) {
             http.setHeader("X-Trace-Id", traceId);

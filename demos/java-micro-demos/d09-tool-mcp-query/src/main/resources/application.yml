@@ -1,0 +1,31 @@
+server:
+  # 课堂演示实例仅绑定本机，避免局域网他人直连演示接口或触发重置
+  address: 127.0.0.1
+  port: 18089
+
+spring:
+  config:
+    import:
+      - "optional:file:./demos/.env[.properties]"
+      - "optional:file:../../.env[.properties]"
+      - "optional:file:./.env[.properties]"
+  application:
+    name: d09-tool-mcp-query
+
+demo:
+  agent:
+    base-url: ${D10_BASE_URL:http://127.0.0.1:18090}
+    timeout-ms: ${D10_TIMEOUT_MS:2000}
+  ai:
+    # 零密钥默认离线规则决策器；填入 OpenAI 兼容地址与 Key 后自动切真实 function calling
+    base-url: ${OPENAI_BASE_URL:http://127.0.0.1:11434/v1}
+    api-key: ${OPENAI_API_KEY:}
+    model: ${OPENAI_CHAT_MODEL:mock-local}
+    timeout-ms: ${OPENAI_TIMEOUT_MS:8000}
+
+logging:
+  level:
+    root: INFO
+    com.example.tools: INFO
+  pattern:
+    console: "%d{HH:mm:ss.SSS} %-5level [%X{traceId:-}] %-42.42logger{40} : %msg%n"
