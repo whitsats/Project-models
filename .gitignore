@@ -1,0 +1,49 @@
+# IDE & Editor
+.idea/
+.vscode/
+*.iml
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# Java / Maven / Gradle
+target/
+build/
+.gradle/
+*.class
+*.jar
+*.war
+*.log
+
+# Node / Frontend
+node_modules/
+dist/
+.vite/
+.next/
+npm-debug.log*
+pnpm-debug.log*
+
+# Python (Agent / Eval / Scripts)
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
+application-local.yml
+application-local.yaml
+application-local.properties
+
+# Local scratch & temporary files
+.tmp/
+scratch/
+*.tmp
+
+# Raw scraped JD data (large & contains recruiter/company info; keep README only)
+00-roadmap/raw-jds/*
+!00-roadmap/raw-jds/README.md
