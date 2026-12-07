@@ -1,0 +1,38 @@
+server:
+  # 课堂演示实例仅绑定本机，避免局域网他人直连演示接口或触发重置
+  address: 127.0.0.1
+  port: 18083
+
+demo:
+  # 仅对 H2 内存库默认启动灌数；切外接 MySQL 时自动跳过启动清表，防止误清业务库
+  seed-on-startup: true
+
+spring:
+  application:
+    name: d03-idempotency-mq
+
+  # 演示用内嵌 H2（MySQL 兼容模式）
+  # 换成 demos/infra 的真 MySQL（已预置驱动）请使用独立库 demo_pay（切勿共用 demo_order）：
+  #   url: jdbc:mysql://127.0.0.1:3307/demo_pay?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai
+  #   driver-class-name: com.mysql.cj.jdbc.Driver
+  #   username: demo
+  #   password: ${MYSQL_PASSWORD:demo123456}
+  # 外接库启动不会自动清表，如需初始化演示数据请手工调 POST /api/reset
+  datasource:
+    url: jdbc:h2:mem:idem;MODE=MySQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:schema.sql
+
+logging:
+  level:
+    root: INFO
+    com.example.idem: INFO
+  pattern:
+    # %X{traceId:-} 打印 MDC 里的链路号，和响应体里的 traceId 是同一个
+    console: "%d{HH:mm:ss.SSS} %-5level [%X{traceId:-}] %-42.42logger{40} : %msg%n"

@@ -1,0 +1,47 @@
+server:
+  # 课堂演示实例仅绑定本机
+  address: 127.0.0.1
+  port: 18084
+
+demo:
+  seed-on-startup: true
+
+spring:
+  application:
+    name: d04-redis-consistency
+
+  # 演示用内嵌 H2（MySQL 兼容模式）
+  # 换 demos/infra 真 MySQL（独立库 demo_cache）：
+  #   url: jdbc:mysql://127.0.0.1:3307/demo_cache?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai
+  #   driver-class-name: com.mysql.cj.jdbc.Driver
+  #   username: demo
+  #   password: ${MYSQL_PASSWORD:demo123456}
+  datasource:
+    url: jdbc:h2:mem:cache;MODE=MySQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+    hikari:
+      # 击穿演示会一次性打 100 个线程，连接池给足，避免「演示值」被连接池排队污染
+      maximum-pool-size: 80
+
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:schema.sql
+
+  # 真 Redis（demos/infra 默认 6380）。连不上不会让 Demo 起不来：
+  # CacheStore 会探测失败后自动切到进程内模拟缓存，页面顶部明确标注当前模式。
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6380}
+      timeout: 600ms
+      connect-timeout: 400ms
+
+logging:
+  level:
+    root: INFO
+    com.example.cache: INFO
+  pattern:
+    console: "%d{HH:mm:ss.SSS} %-5level [%X{traceId:-}] %-42.42logger{40} : %msg%n"

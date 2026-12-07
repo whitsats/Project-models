@@ -31,9 +31,9 @@ demos/
 | --- | --- | --- | --- | --- | --- |
 | `D1` | `java-micro-demos/d01-approval-acl` | `M1`+`M2`+`M3` | Java | 小 | ✅ 已定稿（Gate 3A 通过） |
 | `D2` | `java-micro-demos/d02-inventory-oversell` | `M4` | Java | 小 | ✅ 已定稿（Gate 2 通过） |
-| `D3` | `java-micro-demos/d03-idempotency-mq` | `M5` | Java | 小 | 待开发 |
-| `D4` | `java-micro-demos/d04-redis-consistency` | `M6` | Java | 小 | 待开发 |
-| `D5` | `java-micro-demos/d05-deep-paging-export` | `M7` | Java | 小 | 待开发 |
+| `D3` | `java-micro-demos/d03-idempotency-mq` | `M5` | Java | 小 | ✅ 已定稿（Gate 3B 通过） |
+| `D4` | `java-micro-demos/d04-redis-consistency` | `M6` | Java | 小 | ✅ 已定稿（Gate 3B 通过） |
+| `D5` | `java-micro-demos/d05-deep-paging-export` | `M7` | Java | 小 | ✅ 已定稿（Gate 3B 通过） |
 | `D6` | `java-micro-demos/d06-spring-ai-sse-mem` | `M8`+`M9` | Java | 小 | 待开发 |
 | `D7` | `java-micro-demos/d07-rag-citation-acl` | `M10`+`M11` | Java | 中 | 待开发 |
 | `D8` | `python-micro-demos/d08_hybrid_eval` | `M10`+`M14` | Python | 小 | 待开发 |

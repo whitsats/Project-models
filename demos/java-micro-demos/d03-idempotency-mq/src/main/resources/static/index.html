@@ -1,0 +1,646 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <link rel="icon" href="data:,"/>
+  <title>D3 接口幂等 · MQ 重投防重 · 异步任务 · T+1 对账</title>
+  <style>
+    :root {
+      --bg: #0f172a; --panel: #1b2437; --line: #2c3a52;
+      --text: #e6edf7; --muted: #93a3bd; --ok: #34d399; --bad: #f87171; --warn: #fbbf24;
+      --brand: #60a5fa; --code: #7dd3fc;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 22px 18px 48px; background: var(--bg); color: var(--text);
+      font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+    }
+    .wrap { max-width: 1320px; margin: 0 auto; }
+    h1 { font-size: 21px; margin: 0 0 6px; }
+    .sub { color: var(--muted); font-size: 12.5px; line-height: 1.75; margin-bottom: 16px; }
+    .sub code, .hint code, .result code { font-family: Consolas, monospace; color: var(--code); }
+    .layout { display: grid; grid-template-columns: minmax(0, 1.28fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+    .layout > * { min-width: 0; }
+    @media (max-width: 1080px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+    .col-code { position: sticky; top: 14px; }
+    @media (max-width: 1080px) { .col-code { position: static; } }
+    .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 15px 16px; margin-bottom: 13px; }
+    .sec-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+    .sec-head h3 { margin: 0; font-size: 13.5px; }
+    .sec-head small { color: var(--muted); font-size: 11.5px; font-family: Consolas, monospace; }
+    .hint { color: var(--muted); font-size: 11.5px; line-height: 1.7; margin-top: 9px; }
+    .field { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+    .field input, .field select {
+      padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: #101a2b;
+      color: var(--text); font-size: 12.5px; font-family: Consolas, monospace; min-width: 96px;
+    }
+    .field input.wide { min-width: 168px; }
+    .controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+    button { cursor: pointer; border: none; border-radius: 8px; padding: 7px 12px; font-size: 12.5px; font-weight: 600; color: #08131f; background: var(--brand); }
+    button:hover:not(:disabled) { filter: brightness(1.1); }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    button.ok { background: var(--ok); }
+    button.danger { background: var(--bad); }
+    button.ghost { background: #24344d; color: #dbe4f0; }
+    button.tab { background: #101a2b; color: var(--muted); border: 1px solid var(--line); font-weight: 500; }
+    button.tab.active { background: #1e3a5f; color: #fff; border-color: var(--brand); }
+    .result { margin-top: 9px; font-size: 12.5px; line-height: 1.65; padding: 8px 10px; border-radius: 8px; background: #101a2b; border-left: 3px solid var(--line); color: #cbd5e1; }
+    .result.ok { border-left-color: var(--ok); }
+    .result.bad { border-left-color: var(--bad); }
+    .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }
+    table.grid { width: 100%; min-width: 640px; border-collapse: collapse; font-size: 12px; }
+    table.grid th, table.grid td { border: 1px solid var(--line); padding: 6px 8px; text-align: left; }
+    table.grid th { background: #16233a; color: #cbd5e1; font-weight: 600; }
+    table.grid td.num { text-align: right; font-family: Consolas, monospace; }
+    table.grid td.mono { font-family: Consolas, monospace; color: #cbd5e1; }
+    .badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11px; background: #24344d; color: #cbd5e1; }
+    .badge.s-paid, .badge.s-applied, .badge.s-done, .badge.s-ok { background: rgba(52,211,153,.16); color: var(--ok); }
+    .badge.s-created, .badge.s-running, .badge.s-noop, .badge.s-retry { background: rgba(251,191,36,.16); color: var(--warn); }
+    .badge.s-held, .badge.s-duplicate, .badge.s-bad, .badge.s-dead_letter { background: rgba(248,113,113,.16); color: var(--bad); }
+    .empty { color: var(--muted); font-size: 12px; padding: 8px 4px; }
+    .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+    .chip { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: #101a2b; border: 1px solid var(--line); color: #cbd5e1; font-family: Consolas, monospace; }
+    .code-tabs { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+    .code-box {
+      background: #0a1220; border: 1px solid var(--line); border-radius: 10px; padding: 9px 0;
+      overflow-x: auto; min-height: 320px; font-family: Consolas, "Courier New", monospace;
+      font-size: 12px; line-height: 1.65;
+    }
+    .code-line { display: flex; padding: 0 10px; white-space: pre-wrap; word-break: break-all; }
+    .code-line .ln { width: 30px; flex-shrink: 0; color: #51627f; user-select: none; }
+    .code-line.comment-row { color: var(--code); font-size: 11.5px; }
+    .code-line.comment-row .ln { color: transparent; }
+    .code-line.hl-ok { background: rgba(52,211,153,.13); border-left: 3px solid var(--ok); padding-left: 7px; }
+    .code-line.hl-bad { background: rgba(248,113,113,.14); border-left: 3px solid var(--bad); padding-left: 7px; }
+    .code-note { margin-top: 9px; padding: 8px 10px; border-radius: 8px; font-size: 12px; line-height: 1.65; background: #101a2b; border-left: 3px solid var(--brand); color: #cbd5e1; }
+    .timeline { max-height: 320px; overflow-y: auto; font-size: 11.5px; }
+    .ev { display: grid; grid-template-columns: 62px 54px 1fr; gap: 8px; padding: 5px 2px; border-bottom: 1px solid #16233a; line-height: 1.55; }
+    .ev:last-child { border-bottom: none; }
+    .ev .t { color: var(--muted); font-family: Consolas, monospace; }
+    .ev .k { color: var(--code); font-family: Consolas, monospace; }
+    #toast {
+      position: fixed; right: 20px; bottom: 20px; max-width: 460px; padding: 11px 14px; border-radius: 10px;
+      font-size: 12.5px; line-height: 1.6; display: none; z-index: 20; border: 1px solid var(--line);
+      background: #131c2c; color: var(--text); box-shadow: 0 8px 24px rgba(0,0,0,.35);
+    }
+    #toast.ok { border-color: var(--ok); }
+    #toast.bad { border-color: var(--bad); }
+    #toast .code { font-family: Consolas, monospace; color: var(--code); }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <h1>接口幂等 · MQ 重投防重 · 异步任务 · T+1 对账</h1>
+  <div class="sub">
+    四个场景共用同一个答案：<b>把「判断是否重复」从代码搬到数据库的唯一索引</b>。
+    下单幂等键、支付回调幂等键、MQ 的 msg_id、任务幂等键——撞索引就是重复，抢到才执行业务。
+    右侧「关键代码锚点」随下方操作与 Tab 切换，行号直接取自源码。
+  </div>
+
+  <div class="layout">
+    <div>
+      <div class="panel">
+        <div class="sec-head">
+          <h3>① 接口幂等：同一个幂等键连点 3 次，只建 1 张单</h3>
+          <small id="orders-meta">—</small>
+        </div>
+        <div class="controls">
+          <span class="field">单号 <input id="in-order-no" class="wide" value="ORD-9001"/></span>
+          <span class="field">金额 <input id="in-amount" type="number" value="900" min="1"/></span>
+          <span class="field">幂等键 <input id="in-idem" class="wide" value="IDEM-9001"/></span>
+        </div>
+        <div class="controls">
+          <button id="btn-create-once">提交 1 次</button>
+          <button class="ghost" id="btn-create-three">连点 3 次（同幂等键）</button>
+          <button class="ghost" id="btn-new-key">换一个新幂等键</button>
+        </div>
+        <div class="result" id="res-order">尚未提交。</div>
+        <div class="table-wrap" style="margin-top:10px">
+          <table class="grid">
+            <thead><tr><th style="width:46px">ID</th><th>单号</th><th style="width:76px">金额</th><th style="width:88px">状态</th><th>幂等键</th><th style="width:66px">来源</th></tr></thead>
+            <tbody id="orders-body"><tr><td colspan="6" class="empty">加载中…</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="sec-head">
+          <h3>② 支付回调：同一条回调重推 3 次，账只记一次</h3>
+          <small>pay_callback 唯一索引 + WHERE status = 'CREATED'</small>
+        </div>
+        <div class="controls">
+          <span class="field">订单 <select id="pay-order"></select></span>
+          <span class="field">回调幂等键 <input id="in-cb-key" class="wide" value="CB-9001"/></span>
+        </div>
+        <div class="controls">
+          <button id="btn-pay-once">回调 1 次</button>
+          <button class="ghost" id="btn-pay-three">重推 3 次</button>
+        </div>
+        <div class="result" id="res-pay">尚未回调。</div>
+      </div>
+
+      <div class="panel">
+        <div class="sec-head">
+          <h3>③ MQ 重投、失败重试与死信</h3>
+          <small>失败和路由行为在本地模拟，只有处理成功的投递才走数据库去重</small>
+        </div>
+        <div class="controls">
+          <span class="field">消息 ID <input id="in-msg" class="wide" value="MSG-7001"/></span>
+          <span class="field">投递次数 <input id="in-msg-times" type="number" value="5" min="1" max="100"/></span>
+          <label class="field">处理结果
+            <select id="in-msg-scenario">
+              <option value="success">重复投递</option>
+              <option value="retry">首次失败后重试成功</option>
+              <option value="dead">持续失败进入死信</option>
+            </select>
+          </label>
+          <button id="btn-mq">模拟投递</button>
+        </div>
+        <div class="result" id="res-mq">尚未投递。</div>
+        <div class="table-wrap" style="margin-top:10px">
+          <table class="grid">
+            <thead><tr><th>消息 ID</th><th style="width:110px">成功路径投递数</th><th style="width:130px">业务生效次数</th><th style="width:90px">最后到达</th></tr></thead>
+            <tbody id="msg-body"><tr><td colspan="4" class="empty">还没有消息</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="sec-head">
+          <h3>④ 异步任务：重复提交只建一个，重复推进不越级</h3>
+          <small>idem_key 唯一 + 条件更新 WHERE status = 旧状态</small>
+        </div>
+        <div class="controls">
+          <span class="field">任务号 <input id="in-task-no" class="wide" value="TASK-1"/></span>
+          <span class="field">幂等键 <input id="in-task-idem" class="wide" value="TASK-IDEM-1"/></span>
+        </div>
+        <div class="controls">
+          <button id="btn-task-create">提交任务（连点 2 次）</button>
+          <button class="ghost" id="btn-task-run">推进一次</button>
+        </div>
+        <div class="result" id="res-task">尚未提交任务。</div>
+        <div class="table-wrap" style="margin-top:10px">
+          <table class="grid">
+            <thead><tr><th>任务号</th><th style="width:88px">状态</th><th style="width:80px">进度</th><th>幂等键</th></tr></thead>
+            <tbody id="task-body"><tr><td colspan="4" class="empty">还没有任务</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="sec-head">
+          <h3>⑤ T+1 对账：4 类差异 + 一键自动处理闭环</h3>
+          <small id="recon-meta">—</small>
+        </div>
+        <div class="controls">
+          <button class="danger" id="btn-recon-fix">自动处理全部差异</button>
+          <button class="ghost" id="btn-recon-refresh">重新对账</button>
+        </div>
+        <div class="table-wrap">
+          <table class="grid">
+            <thead><tr><th>单号</th><th>差异类型</th><th style="width:72px">本地金额</th><th style="width:72px">渠道金额</th><th style="width:76px">本地状态</th><th style="width:76px">渠道状态</th><th>处理动作</th></tr></thead>
+            <tbody id="recon-body"><tr><td colspan="7" class="empty">对账中…</td></tr></tbody>
+          </table>
+        </div>
+        <div class="chips" id="handled-chips"></div>
+        <div class="hint">差异处理完不是「删掉」，而是留一条处理痕迹（补单 / 挂账 / 调账 / 状态回补），第二天不会再重复报同一单。</div>
+      </div>
+
+      <div class="panel">
+        <div class="sec-head">
+          <h3>⑥ 执行时间线</h3>
+          <button class="tab" id="btn-events-refresh">刷新</button>
+        </div>
+        <div class="timeline" id="events-list"><div class="empty">加载中…</div></div>
+      </div>
+    </div>
+
+    <aside class="col-code">
+      <div class="panel">
+        <div class="sec-head">
+          <h3>关键代码锚点（随操作 / Tab 切换）</h3>
+          <div>
+            <button class="ghost" id="btn-reset" style="margin-right:6px">重置演示数据</button>
+            <small id="code-file">—</small>
+          </div>
+        </div>
+        <div class="code-tabs" id="code-tabs"></div>
+        <div class="code-box" id="code-box"></div>
+        <div class="code-note" id="code-note"></div>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<div id="toast"></div>
+<script src="code-anchors.js"></script>
+<script>
+  const CODE = window.DEMO_CODE || {};
+  const state = { orders: [], messages: [], tasks: [], diffs: [], handled: [], events: [] };
+
+  const els = {
+    ordersMeta: document.getElementById('orders-meta'),
+    ordersBody: document.getElementById('orders-body'),
+    msgBody: document.getElementById('msg-body'),
+    taskBody: document.getElementById('task-body'),
+    reconBody: document.getElementById('recon-body'),
+    reconMeta: document.getElementById('recon-meta'),
+    handledChips: document.getElementById('handled-chips'),
+    eventsList: document.getElementById('events-list'),
+    payOrder: document.getElementById('pay-order'),
+    codeTabs: document.getElementById('code-tabs'),
+    codeBox: document.getElementById('code-box'),
+    codeFile: document.getElementById('code-file'),
+    codeNote: document.getElementById('code-note'),
+    toast: document.getElementById('toast')
+  };
+
+  function el(tag, cls, text) {
+    const node = document.createElement(tag);
+    if (cls) { node.className = cls; }
+    if (text !== undefined && text !== null) { node.textContent = String(text); }
+    return node;
+  }
+
+  function badge(value) {
+    const span = el('span', 'badge s-' + String(value || '').toLowerCase(), value);
+    return span;
+  }
+
+  async function api(path, options) {
+    const opt = options || {};
+    const headers = Object.assign({}, opt.headers || {});
+    if (opt.body) { headers['Content-Type'] = 'application/json'; }
+    const res = await fetch(path, Object.assign({}, opt, { headers }));
+    const text = await res.text();
+    let payload;
+    try { payload = text ? JSON.parse(text) : {}; } catch (e) { payload = { message: text }; }
+    return { ok: res.ok, status: res.status, payload: payload };
+  }
+
+  let toastTimer = null;
+  function toast(title, detail, kind, code) {
+    els.toast.replaceChildren();
+    els.toast.appendChild(el('b', '', title));
+    if (detail) { els.toast.appendChild(el('br')); els.toast.appendChild(document.createTextNode(detail)); }
+    if (code) { els.toast.appendChild(el('br')); els.toast.appendChild(el('span', 'code', code)); }
+    els.toast.className = kind || '';
+    els.toast.style.display = 'block';
+    if (toastTimer) { clearTimeout(toastTimer); }
+    toastTimer = setTimeout(() => { els.toast.style.display = 'none'; }, 7000);
+  }
+
+  function result(id, text, kind) {
+    const node = document.getElementById(id);
+    node.textContent = text;
+    node.className = 'result' + (kind ? ' ' + kind : '');
+  }
+
+  function showCode(key) {
+    const spec = CODE[key];
+    if (!spec) { return; }
+    els.codeFile.textContent = spec.file;
+    els.codeNote.textContent = spec.note;
+    els.codeBox.replaceChildren();
+    spec.lines.forEach(line => {
+      const hl = line.hl === 'ok' ? ' hl-ok' : (line.hl === 'bad' ? ' hl-bad' : '');
+      if (line.c) {
+        const c = el('div', 'code-line comment-row' + hl);
+        c.appendChild(el('span', 'ln', '·'));
+        c.appendChild(el('span', '', line.c));
+        els.codeBox.appendChild(c);
+      }
+      const row = el('div', 'code-line' + hl);
+      row.appendChild(el('span', 'ln', line.n));
+      row.appendChild(el('span', '', line.t));
+      els.codeBox.appendChild(row);
+    });
+    els.codeTabs.querySelectorAll('button').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.code === key);
+    });
+  }
+
+  function renderTabs() {
+    els.codeTabs.replaceChildren();
+    Object.keys(CODE).forEach(key => {
+      const btn = el('button', 'tab', CODE[key].title);
+      btn.type = 'button';
+      btn.dataset.code = key;
+      btn.addEventListener('click', () => showCode(key));
+      els.codeTabs.appendChild(btn);
+    });
+  }
+
+  function renderOrders() {
+    els.ordersMeta.textContent = '本地账本 ' + state.orders.length + ' 单';
+    els.ordersBody.replaceChildren();
+    if (!state.orders.length) {
+      const tr = el('tr');
+      const td = el('td', 'empty', '还没有单据');
+      td.colSpan = 6;
+      tr.appendChild(td);
+      els.ordersBody.appendChild(tr);
+    }
+    state.orders.forEach(o => {
+      const tr = el('tr');
+      tr.appendChild(el('td', 'num', o.id));
+      tr.appendChild(el('td', 'mono', o.orderNo));
+      tr.appendChild(el('td', 'num', o.amount));
+      const st = el('td');
+      st.appendChild(badge(o.status));
+      tr.appendChild(st);
+      tr.appendChild(el('td', 'mono', o.idemKey));
+      tr.appendChild(el('td', 'mono', o.source));
+      els.ordersBody.appendChild(tr);
+    });
+    els.payOrder.replaceChildren();
+    const payable = state.orders.filter(o => o.payable);
+    if (!payable.length) {
+      const opt = el('option', '', '（没有待支付订单，先在上方下一单）');
+      opt.value = '';
+      els.payOrder.appendChild(opt);
+      return;
+    }
+    payable.forEach(o => {
+      const opt = el('option', '', o.orderNo + ' · ¥' + o.amount);
+      opt.value = o.orderNo;
+      els.payOrder.appendChild(opt);
+    });
+  }
+
+  function renderMessages() {
+    els.msgBody.replaceChildren();
+    if (!state.messages.length) {
+      const tr = el('tr');
+      const td = el('td', 'empty', '还没有消息');
+      td.colSpan = 4;
+      tr.appendChild(td);
+      els.msgBody.appendChild(tr);
+      return;
+    }
+    state.messages.forEach(m => {
+      const tr = el('tr');
+      tr.appendChild(el('td', 'mono', m.msgId));
+      tr.appendChild(el('td', 'num', m.recvCount));
+      tr.appendChild(el('td', 'num', m.applyCount));
+      tr.appendChild(el('td', 'mono', m.lastAt));
+      els.msgBody.appendChild(tr);
+    });
+  }
+
+  function renderTasks() {
+    els.taskBody.replaceChildren();
+    if (!state.tasks.length) {
+      const tr = el('tr');
+      const td = el('td', 'empty', '还没有任务');
+      td.colSpan = 4;
+      tr.appendChild(td);
+      els.taskBody.appendChild(tr);
+      return;
+    }
+    state.tasks.forEach(t => {
+      const tr = el('tr');
+      tr.appendChild(el('td', 'mono', t.taskNo));
+      const st = el('td');
+      st.appendChild(badge(t.status));
+      tr.appendChild(st);
+      tr.appendChild(el('td', 'num', t.progress + '%'));
+      tr.appendChild(el('td', 'mono', t.idemKey));
+      els.taskBody.appendChild(tr);
+    });
+  }
+
+  function renderRecon() {
+    els.reconMeta.textContent = '待处理差异 ' + state.diffs.length + ' 条 · 已处理 ' + state.handled.length + ' 条';
+    els.reconBody.replaceChildren();
+    if (!state.diffs.length) {
+      const tr = el('tr');
+      const td = el('td', 'empty', '四类差异已全部处理，两边账本对平（差异 0 条）');
+      td.colSpan = 7;
+      tr.appendChild(td);
+      els.reconBody.appendChild(tr);
+    }
+    state.diffs.forEach(d => {
+      const tr = el('tr');
+      tr.appendChild(el('td', 'mono', d.orderNo));
+      const type = el('td');
+      type.appendChild(badge('bad'));
+      type.appendChild(document.createTextNode(' ' + d.typeText));
+      tr.appendChild(type);
+      tr.appendChild(el('td', 'num', d.localAmount === null ? '—' : d.localAmount));
+      tr.appendChild(el('td', 'num', d.channelAmount === null ? '—' : d.channelAmount));
+      tr.appendChild(el('td', 'mono', d.localStatus || '—'));
+      tr.appendChild(el('td', 'mono', d.channelStatus || '—'));
+      tr.appendChild(el('td', '', d.action));
+      els.reconBody.appendChild(tr);
+    });
+    els.handledChips.replaceChildren();
+    state.handled.forEach(h => {
+      els.handledChips.appendChild(el('span', 'chip', h.orderNo + ' · ' + h.action));
+    });
+  }
+
+  function renderEvents() {
+    els.eventsList.replaceChildren();
+    if (!state.events.length) {
+      els.eventsList.appendChild(el('div', 'empty', '还没有事件，先做一次操作'));
+      return;
+    }
+    state.events.forEach(ev => {
+      const row = el('div', 'ev');
+      row.appendChild(el('div', 't', ev.time));
+      row.appendChild(el('div', 'k', ev.kind));
+      const d = el('div', '');
+      d.appendChild(badge(ev.result));
+      d.appendChild(document.createTextNode(' ' + ev.detail));
+      row.appendChild(d);
+      els.eventsList.appendChild(row);
+    });
+  }
+
+  async function refreshAll() {
+    const [ov, orders, messages, tasks, diffs, handled, events] = await Promise.all([
+      api('/api/overview'), api('/api/orders'), api('/api/messages'),
+      api('/api/tasks'), api('/api/reconcile'), api('/api/reconcile/handled'), api('/api/events?limit=30')
+    ]);
+    state.orders = orders.payload.data || [];
+    state.messages = messages.payload.data || [];
+    state.tasks = tasks.payload.data || [];
+    state.diffs = diffs.payload.data || [];
+    state.handled = handled.payload.data || [];
+    state.events = events.payload.data || [];
+    renderOrders();
+    renderMessages();
+    renderTasks();
+    renderRecon();
+    renderEvents();
+    if (!ov.ok) { toast('概览加载失败', ov.payload.message || '', 'bad'); }
+  }
+
+  function bizMessage(r) {
+    const biz = r.payload.bizCode ? ' · ' + r.payload.bizCode : '';
+    return 'HTTP ' + r.status + biz + ' · ' + (r.payload.message || '') + ' · traceId ' + (r.payload.traceId || '-');
+  }
+
+  async function createOrder(times) {
+    showCode('order');
+    const orderNo = document.getElementById('in-order-no').value.trim();
+    const amount = Number(document.getElementById('in-amount').value);
+    const idemKey = document.getElementById('in-idem').value.trim();
+    let created = 0, duplicate = 0, lastError = null;
+    for (let i = 0; i < times; i++) {
+      const r = await api('/api/orders', { method: 'POST', body: JSON.stringify({ orderNo, amount, idemKey }) });
+      if (!r.ok) { lastError = r; break; }
+      if (r.payload.data.created) { created++; } else { duplicate++; }
+    }
+    if (lastError) {
+      result('res-order', '⛔ 请求被拒绝：' + bizMessage(lastError), 'bad');
+      toast('下单失败', lastError.payload.message || '', 'bad', 'traceId ' + (lastError.payload.traceId || '-'));
+    } else {
+      result('res-order', '请求 ' + times + ' 次 → 新建 ' + created + ' 单，幂等拦下 ' + duplicate
+        + ' 次。同一幂等键在库里只会有一条 biz_order。', 'ok');
+      toast('幂等生效', '新建 ' + created + ' 次，重复 ' + duplicate + ' 次', 'ok');
+    }
+    await refreshAll();
+  }
+
+  async function payCallback(times) {
+    showCode('pay');
+    const orderNo = els.payOrder.value;
+    const idemKey = document.getElementById('in-cb-key').value.trim();
+    if (!orderNo) {
+      result('res-pay', '请先在上方面板创建一张待支付订单。', 'bad');
+      return;
+    }
+    let last = null;
+    for (let i = 0; i < times; i++) {
+      last = await api('/api/orders/' + encodeURIComponent(orderNo) + '/pay-callback',
+        { method: 'POST', body: JSON.stringify({ idemKey }) });
+      if (!last.ok) { break; }
+    }
+    if (!last || !last.ok) {
+      result('res-pay', '⛔ 回调失败：' + (last ? bizMessage(last) : '未知错误'), 'bad');
+      await refreshAll();
+      return;
+    }
+    const order = last.payload.data.order || {};
+    result('res-pay', '回调 ' + times + ' 次 → 订单状态 ' + order.status
+      + '，本次' + (last.payload.data.duplicate ? '是重复回调（幂等返回成功）' : '首次记账')
+      + '。pay_callback 里同一条回调只有一行。', 'ok');
+    await refreshAll();
+  }
+
+  async function redeliver() {
+    const scenario = document.getElementById('in-msg-scenario').value;
+    showCode(scenario === 'success' ? 'mq' : 'retry');
+    const msgId = document.getElementById('in-msg').value.trim();
+    const times = Number(document.getElementById('in-msg-times').value);
+    if (scenario === 'retry' && times < 2) {
+      result('res-mq', '重试成功场景至少需要两次投递。', 'bad');
+      return;
+    }
+    const failuresBeforeSuccess = scenario === 'dead' ? times : (scenario === 'retry' ? 1 : 0);
+    const r = await api('/api/mq/redeliver', { method: 'POST',
+      body: JSON.stringify({ msgId, times, failuresBeforeSuccess }) });
+    if (!r.ok) {
+      result('res-mq', '⛔ 投递被拒绝：' + bizMessage(r), 'bad');
+    } else {
+      const d = r.payload.data;
+      const outcome = d.deadLettered ? '重试用尽，已模拟进入死信' : '已完成消费';
+      const replay = failuresBeforeSuccess && !d.failed ? '。此消息已处理，请换一个新消息 ID 观察失败分支' : '';
+      result('res-mq', outcome + '。投递 ' + d.received + ' 次，失败 ' + d.failed + ' 次，重试 ' + d.retried
+        + ' 次，业务生效 ' + d.applied + ' 次，重复拦截 ' + d.duplicated + ' 次' + replay + '。',
+        d.deadLettered ? 'bad' : 'ok');
+    }
+    await refreshAll();
+  }
+
+  async function createTask() {
+    showCode('task');
+    const taskNo = document.getElementById('in-task-no').value.trim();
+    const idemKey = document.getElementById('in-task-idem').value.trim();
+    let created = 0, duplicate = 0, last = null;
+    for (let i = 0; i < 2; i++) {
+      last = await api('/api/tasks', { method: 'POST', body: JSON.stringify({ taskNo, idemKey }) });
+      if (!last.ok) { break; }
+      if (last.payload.data.applied) { created++; } else { duplicate++; }
+    }
+    if (!last || !last.ok) {
+      result('res-task', '⛔ 提交失败：' + (last ? bizMessage(last) : '未知错误'), 'bad');
+      await refreshAll();
+      return;
+    }
+    result('res-task', '连点提交 2 次 → 新建 ' + created + ' 个任务，幂等拦下 ' + duplicate
+      + ' 次，任务号仍是 ' + last.payload.data.task.taskNo + '。', 'ok');
+    await refreshAll();
+  }
+
+  async function runTask() {
+    showCode('task');
+    const taskNo = document.getElementById('in-task-no').value.trim();
+    const r = await api('/api/tasks/' + encodeURIComponent(taskNo) + '/run', { method: 'POST' });
+    if (!r.ok) {
+      result('res-task', '⛔ 推进失败：' + bizMessage(r), 'bad');
+    } else {
+      const d = r.payload.data;
+      result('res-task', d.transitioned
+        ? '推进成功：' + d.task.taskNo + ' → ' + d.task.status + '（进度 ' + d.task.progress + '%）'
+        : '已是终态 ' + d.task.status + '：重复推进被幂等拦下，不报错也不重复执行。',
+      d.transitioned ? 'ok' : '');
+    }
+    await refreshAll();
+  }
+
+  async function fixRecon() {
+    showCode('recon');
+    const r = await api('/api/reconcile/fix', { method: 'POST' });
+    if (!r.ok) {
+      toast('对账处理失败', bizMessage(r), 'bad');
+      return;
+    }
+    toast('对账已处理', '本批处理 ' + r.payload.data.handled + ' 条，剩余差异 ' + r.payload.data.remaining + ' 条', 'ok');
+    await refreshAll();
+  }
+
+  document.getElementById('btn-create-once').addEventListener('click', () => createOrder(1));
+  document.getElementById('btn-create-three').addEventListener('click', () => createOrder(3));
+  document.getElementById('btn-new-key').addEventListener('click', () => {
+    const seq = Date.now().toString().slice(-6);
+    document.getElementById('in-idem').value = 'IDEM-' + seq;
+    document.getElementById('in-order-no').value = 'ORD-' + seq;
+    document.getElementById('in-cb-key').value = 'CB-' + seq;
+    document.getElementById('in-task-no').value = 'TASK-' + seq;
+    document.getElementById('in-task-idem').value = 'TASK-IDEM-' + seq;
+    result('res-order', '已换成一套全新的单号 / 幂等键，可以再点一次「连点 3 次」对比。', '');
+  });
+  document.getElementById('btn-pay-once').addEventListener('click', () => payCallback(1));
+  document.getElementById('btn-pay-three').addEventListener('click', () => payCallback(3));
+  document.getElementById('btn-mq').addEventListener('click', redeliver);
+  document.getElementById('btn-task-create').addEventListener('click', createTask);
+  document.getElementById('btn-task-run').addEventListener('click', runTask);
+  document.getElementById('btn-recon-fix').addEventListener('click', fixRecon);
+  document.getElementById('btn-recon-refresh').addEventListener('click', refreshAll);
+  document.getElementById('btn-events-refresh').addEventListener('click', refreshAll);
+
+  document.getElementById('btn-reset').addEventListener('click', async () => {
+    const r = await api('/api/reset', { method: 'POST' });
+    if (r.ok) {
+      toast('演示数据已重置', '本地单 ' + r.payload.data.orders + ' 张 / 渠道账单 ' + r.payload.data.bills
+        + ' 条，消息与任务已清空。', 'ok');
+      document.getElementById('in-idem').value = 'IDEM-' + Date.now().toString().slice(-6);
+      document.getElementById('in-order-no').value = 'ORD-' + Date.now().toString().slice(-6);
+    } else {
+      toast('重置失败', r.payload.message || '', 'bad');
+    }
+    await refreshAll();
+  });
+
+  (async function init() {
+    renderTabs();
+    if (Object.keys(CODE).length) { showCode(Object.keys(CODE)[0]); }
+    await refreshAll();
+  })();
+</script>
+</body>
+</html>

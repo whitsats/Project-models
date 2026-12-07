@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <link rel="icon" href="data:,"/>
+  <title>D5 深分页 · 索引失效 · 异步流式导出</title>
+  <style>
+    :root {
+      --bg: #0f172a; --panel: #1b2437; --line: #2c3a52;
+      --text: #e6edf7; --muted: #93a3bd; --ok: #34d399; --bad: #f87171; --warn: #fbbf24;
+      --brand: #60a5fa; --code: #7dd3fc;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 22px 18px 48px; background: var(--bg); color: var(--text);
+      font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+    }
+    .wrap { max-width: 1320px; margin: 0 auto; }
+    h1 { font-size: 21px; margin: 0 0 6px; }
+    .sub { color: var(--muted); font-size: 12.5px; line-height: 1.75; margin-bottom: 14px; }
+    .sub code, .hint code, .result code { font-family: Consolas, monospace; color: var(--code); }
+    .banner {
+      display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; align-items: center;
+      font-size: 12px; padding: 8px 12px; border-radius: 9px; margin-bottom: 14px;
+      border: 1px solid var(--line); background: #131c2c; color: #cbd5e1;
+    }
+    .banner b { color: var(--text); }
+    .layout { display: grid; grid-template-columns: minmax(0, 1.28fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+    .layout > * { min-width: 0; }
+    @media (max-width: 1080px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+    .col-code { position: sticky; top: 14px; }
+    @media (max-width: 1080px) { .col-code { position: static; } }
+    .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 15px 16px; margin-bottom: 13px; }
+    .sec-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+    .sec-head h3 { margin: 0; font-size: 13.5px; }
+    .sec-head small { color: var(--muted); font-size: 11.5px; font-family: Consolas, monospace; }
+    .hint { color: var(--muted); font-size: 11.5px; line-height: 1.7; margin-top: 9px; }
+    .field { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+    .field input, .field select {
+      padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: #101a2b;
+      color: var(--text); font-size: 12.5px; font-family: Consolas, monospace; min-width: 92px;
+    }
+    .controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 9px; }
+    button { cursor: pointer; border: none; border-radius: 8px; padding: 7px 12px; font-size: 12.5px; font-weight: 600; color: #08131f; background: var(--brand); }
+    button:hover:not(:disabled) { filter: brightness(1.1); }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    button.ok { background: var(--ok); }
+    button.danger { background: var(--bad); }
+    button.ghost { background: #24344d; color: #dbe4f0; }
+    button.tab { background: #101a2b; color: var(--muted); border: 1px solid var(--line); font-weight: 500; }
+    button.tab.active { background: #1e3a5f; color: #fff; border-color: var(--brand); }
+    .result { margin-top: 9px; font-size: 12.5px; line-height: 1.65; padding: 8px 10px; border-radius: 8px; background: #101a2b; border-left: 3px solid var(--line); color: #cbd5e1; }
+    .result.ok { border-left-color: var(--ok); }
+    .result.bad { border-left-color: var(--bad); }
+    .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; margin-top: 9px; }
+    table.grid { width: 100%; min-width: 560px; border-collapse: collapse; font-size: 12px; }
+    table.grid th, table.grid td { border: 1px solid var(--line); padding: 6px 8px; text-align: left; }
+    table.grid th { background: #16233a; color: #cbd5e1; font-weight: 600; }
+    table.grid td.num { text-align: right; font-family: Consolas, monospace; }
+    table.grid td.mono { font-family: Consolas, monospace; color: #cbd5e1; word-break: break-all; }
+    table.grid tr.win td { background: rgba(52,211,153,.08); }
+    table.grid tr.lose td { background: rgba(248,113,113,.08); }
+    .badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11px; background: #24344d; color: #cbd5e1; }
+    .badge.s-done { background: rgba(52,211,153,.16); color: var(--ok); }
+    .badge.s-running, .badge.s-queued { background: rgba(251,191,36,.16); color: var(--warn); }
+    .badge.s-failed { background: rgba(248,113,113,.16); color: var(--bad); }
+    .empty { color: var(--muted); font-size: 12px; padding: 8px 4px; }
+    .plan { margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: #0a1220; border: 1px solid var(--line); font-family: Consolas, monospace; font-size: 11px; color: #9fb3d1; white-space: pre-wrap; word-break: break-all; max-height: 120px; overflow-y: auto; }
+    .task { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: #131c2c; margin-bottom: 8px; }
+    .task .top { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 12px; align-items: center; }
+    .task .meta { color: var(--muted); font-size: 11.5px; margin-top: 5px; font-family: Consolas, monospace; }
+    .bar { height: 8px; border-radius: 999px; background: #101a2b; overflow: hidden; margin-top: 8px; border: 1px solid var(--line); }
+    .bar > i { display: block; height: 100%; width: 0; background: var(--brand); transition: width .2s; }
+    .bar.done > i { background: var(--ok); }
+    .code-tabs { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+    .code-box {
+      background: #0a1220; border: 1px solid var(--line); border-radius: 10px; padding: 9px 0;
+      overflow-x: auto; min-height: 320px; font-family: Consolas, "Courier New", monospace;
+      font-size: 12px; line-height: 1.65;
+    }
+    .code-line { display: flex; padding: 0 10px; white-space: pre-wrap; word-break: break-all; }
+    .code-line .ln { width: 30px; flex-shrink: 0; color: #51627f; user-select: none; }
+    .code-line.comment-row { color: var(--code); font-size: 11.5px; }
+    .code-line.comment-row .ln { color: transparent; }
+    .code-line.hl-ok { background: rgba(52,211,153,.13); border-left: 3px solid var(--ok); padding-left: 7px; }
+    .code-line.hl-bad { background: rgba(248,113,113,.14); border-left: 3px solid var(--bad); padding-left: 7px; }
+    .code-note { margin-top: 9px; padding: 8px 10px; border-radius: 8px; font-size: 12px; line-height: 1.65; background: #101a2b; border-left: 3px solid var(--brand); color: #cbd5e1; }
+    #toast {
+      position: fixed; right: 20px; bottom: 20px; max-width: 460px; padding: 11px 14px; border-radius: 10px;
+      font-size: 12.5px; line-height: 1.6; display: none; z-index: 20; border: 1px solid var(--line);
+      background: #131c2c; color: var(--text); box-shadow: 0 8px 24px rgba(0,0,0,.35);
+    }
+    #toast.ok { border-color: var(--ok); }
+    #toast.bad { border-color: var(--bad); }
+    #toast .code { font-family: Consolas, monospace; color: var(--code); }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <h1>深分页 · 索引失效 · 异步流式导出</h1>
+  <div class="sub">
+    同一张 <b>100 万行（1,000,020）</b> 的 log_record 表：<b>OFFSET</b> 翻到第 50001 页要先读出 100 万行再丢掉，
+    <b>游标分页</b>用「上一页最后一条 id」直接定位；索引失效看执行计划说话；
+    导出用「分批取 + 边取边写」，把内存峰值从「总行数」解耦。
+  </div>
+
+  <div class="banner">
+    <span>演示数据：<b id="stat-rows">加载中…</b></span>
+    <span id="stat-heap">—</span>
+  </div>
+
+  <div class="layout">
+    <div>
+      <div class="panel">
+        <div class="sec-head">
+          <h3>① 深分页对比：翻到第 50001 页</h3>
+          <small>同一份数据，两种写法</small>
+        </div>
+        <div class="controls">
+          <span class="field">页码 <input id="in-page" type="number" value="50001" min="1" max="100000"/></span>
+          <span class="field">每页 <input id="in-size" type="number" value="20" min="1" max="200"/></span>
+          <button id="btn-offset">OFFSET 分页</button>
+          <button class="ghost" id="btn-keyset">游标分页</button>
+          <button class="ghost" id="btn-page-reset">清空结果</button>
+        </div>
+        <div class="result" id="res-page">尚未运行。先跑 OFFSET，再跑游标，对比耗时与扫描提示。</div>
+        <div class="table-wrap">
+          <table class="grid">
+            <thead><tr><th style="width:96px">写法</th><th style="width:72px">耗时</th><th style="width:80px">返回行数</th><th style="width:64px">首 id</th><th style="width:64px">末 id</th><th>扫描提示</th></tr></thead>
+            <tbody id="page-body"><tr><td colspan="6" class="empty">还没有数据</td></tr></tbody>
+          </table>
+        </div>
+        <div class="hint">游标分页的 <code>lastId</code> 取「上一页最后一条」：本页演示按 <code>(page-1) × size</code> 换算，真实接口由前端带上上一页返回值。</div>
+      </div>
+
+      <div class="panel">
+        <div class="sec-head">
+          <h3>② 索引失效：条件写法决定走不走索引</h3>
+          <small>看 EXPLAIN 的扫描方式，不靠猜</small>
+        </div>
+        <div class="controls">
+          <button class="danger" id="btn-like">前导 % 模糊</button>
+          <button class="danger" id="btn-func">对列做函数</button>
+          <button class="ok" id="btn-range">主键范围</button>
+          <button class="ghost" id="btn-idx-reset">清空结果</button>
+        </div>
+        <div class="result" id="res-idx">尚未运行。三种条件都跑一遍，对照「耗时 + 执行计划」。</div>
+        <div class="table-wrap">
+          <table class="grid">
+            <thead><tr><th style="width:150px">条件</th><th style="width:72px">耗时</th><th style="width:90px">命中行数</th><th>说明</th></tr></thead>
+            <tbody id="idx-body"><tr><td colspan="4" class="empty">还没有数据</td></tr></tbody>
+          </table>
+        </div>
+        <div class="plan" id="idx-plan">执行计划会显示在这里</div>
+      </div>
+
+      <div class="panel">
+        <div class="sec-head">
+          <h3>③ 异步导出：提交即返回，后台分批写 CSV</h3>
+          <small>流式 5000 行/批 vs 全量入内存</small>
+        </div>
+        <div class="controls">
+          <span class="field">导出行数 <input id="in-exp-rows" type="number" value="200000" min="1000" max="300000"/></span>
+          <span class="field">模式
+            <select id="in-exp-mode">
+              <option value="stream">流式分批（推荐）</option>
+              <option value="memory">一次全量入内存</option>
+            </select>
+          </span>
+          <button id="btn-export">开始导出</button>
+        </div>
+        <div class="result" id="res-exp">两种模式各跑一次，对比本批行对象内存估算和进度。</div>
+        <div id="task-list"></div>
+        <div class="hint">导出文件写在系统临时目录，重置演示数据会一并清理；下载走 <code>GET /api/export/{id}/download</code>。</div>
+      </div>
+    </div>
+
+    <aside class="col-code">
+      <div class="panel">
+        <div class="sec-head">
+          <h3>关键代码锚点（随操作 / Tab 切换）</h3>
+          <div>
+            <button class="ghost" id="btn-reset" style="margin-right:6px">重置演示数据</button>
+            <small id="code-file">—</small>
+          </div>
+        </div>
+        <div class="code-tabs" id="code-tabs"></div>
+        <div class="code-box" id="code-box"></div>
+        <div class="code-note" id="code-note"></div>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<div id="toast"></div>
+<script src="code-anchors.js"></script>
+<script>
+  const CODE = window.DEMO_CODE || {};
+  const state = { page: {}, idx: {}, tasks: [] };
+
+  const els = {
+    statRows: document.getElementById('stat-rows'),
+    statHeap: document.getElementById('stat-heap'),
+    pageBody: document.getElementById('page-body'),
+    idxBody: document.getElementById('idx-body'),
+    idxPlan: document.getElementById('idx-plan'),
+    taskList: document.getElementById('task-list'),
+    codeTabs: document.getElementById('code-tabs'),
+    codeBox: document.getElementById('code-box'),
+    codeFile: document.getElementById('code-file'),
+    codeNote: document.getElementById('code-note'),
+    toast: document.getElementById('toast')
+  };
+
+  function el(tag, cls, text) {
+    const node = document.createElement(tag);
+    if (cls) { node.className = cls; }
+    if (text !== undefined && text !== null) { node.textContent = String(text); }
+    return node;
+  }
+
+  async function api(path, options) {
+    const opt = options || {};
+    const headers = Object.assign({}, opt.headers || {});
+    if (opt.body) { headers['Content-Type'] = 'application/json'; }
+    const res = await fetch(path, Object.assign({}, opt, { headers }));
+    const text = await res.text();
+    let payload;
+    try { payload = text ? JSON.parse(text) : {}; } catch (e) { payload = { message: text }; }
+    return { ok: res.ok, status: res.status, payload: payload };
+  }
+
+  let toastTimer = null;
+  function toast(title, detail, kind, code) {
+    els.toast.replaceChildren();
+    els.toast.appendChild(el('b', '', title));
+    if (detail) { els.toast.appendChild(el('br')); els.toast.appendChild(document.createTextNode(detail)); }
+    if (code) { els.toast.appendChild(el('br')); els.toast.appendChild(el('span', 'code', code)); }
+    els.toast.className = kind || '';
+    els.toast.style.display = 'block';
+    if (toastTimer) { clearTimeout(toastTimer); }
+    toastTimer = setTimeout(() => { els.toast.style.display = 'none'; }, 7000);
+  }
+
+  function result(id, text, kind) {
+    const node = document.getElementById(id);
+    node.textContent = text;
+    node.className = 'result' + (kind ? ' ' + kind : '');
+  }
+
+  function bizMessage(r) {
+    const biz = r.payload.bizCode ? ' · ' + r.payload.bizCode : '';
+    return 'HTTP ' + r.status + biz + ' · ' + (r.payload.message || '') + ' · traceId ' + (r.payload.traceId || '-');
+  }
+
+  function showCode(key) {
+    const spec = CODE[key];
+    if (!spec) { return; }
+    els.codeFile.textContent = spec.file;
+    els.codeNote.textContent = spec.note;
+    els.codeBox.replaceChildren();
+    spec.lines.forEach(line => {
+      const hl = line.hl === 'ok' ? ' hl-ok' : (line.hl === 'bad' ? ' hl-bad' : '');
+      if (line.c) {
+        const c = el('div', 'code-line comment-row' + hl);
+        c.appendChild(el('span', 'ln', '·'));
+        c.appendChild(el('span', '', line.c));
+        els.codeBox.appendChild(c);
+      }
+      const row = el('div', 'code-line' + hl);
+      row.appendChild(el('span', 'ln', line.n));
+      row.appendChild(el('span', '', line.t));
+      els.codeBox.appendChild(row);
+    });
+    els.codeTabs.querySelectorAll('button').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.code === key);
+    });
+  }
+
+  function renderTabs() {
+    els.codeTabs.replaceChildren();
+    Object.keys(CODE).forEach(key => {
+      const btn = el('button', 'tab', CODE[key].title);
+      btn.type = 'button';
+      btn.dataset.code = key;
+      btn.addEventListener('click', () => showCode(key));
+      els.codeTabs.appendChild(btn);
+    });
+  }
+
+  const PAGE_TEXT = { offset: 'OFFSET', keyset: '游标' };
+
+  function renderPage() {
+    els.pageBody.replaceChildren();
+    const keys = Object.keys(state.page);
+    if (!keys.length) {
+      const tr = el('tr');
+      const td = el('td', 'empty', '还没有数据');
+      td.colSpan = 6;
+      tr.appendChild(td);
+      els.pageBody.appendChild(tr);
+      return;
+    }
+    keys.forEach(k => {
+      const r = state.page[k];
+      const slow = keys.length > 1 && r.ms === Math.max(...keys.map(x => state.page[x].ms));
+      const tr = el('tr', keys.length > 1 ? (slow ? 'lose' : 'win') : '');
+      tr.appendChild(el('td', '', PAGE_TEXT[k] || k));
+      tr.appendChild(el('td', 'num', r.ms + ' ms'));
+      tr.appendChild(el('td', 'num', r.rowCount));
+      tr.appendChild(el('td', 'num', r.firstId === null ? '—' : r.firstId));
+      tr.appendChild(el('td', 'num', r.lastId === null ? '—' : r.lastId));
+      tr.appendChild(el('td', '', r.scannedHint));
+      els.pageBody.appendChild(tr);
+    });
+  }
+
+  function renderIdx() {
+    els.idxBody.replaceChildren();
+    const keys = Object.keys(state.idx);
+    if (!keys.length) {
+      const tr = el('tr');
+      const td = el('td', 'empty', '还没有数据');
+      td.colSpan = 4;
+      tr.appendChild(td);
+      els.idxBody.appendChild(tr);
+      return;
+    }
+    keys.forEach(k => {
+      const r = state.idx[k];
+      const tr = el('tr', k === 'indexed-range' ? 'win' : 'lose');
+      tr.appendChild(el('td', '', r.label));
+      tr.appendChild(el('td', 'num', r.ms + ' ms'));
+      tr.appendChild(el('td', 'num', r.matched));
+      tr.appendChild(el('td', '', r.hint));
+      els.idxBody.appendChild(tr);
+    });
+    const last = state.idx[keys[keys.length - 1]];
+    els.idxPlan.textContent = last.plan || '（当前数据库未返回执行计划，只看耗时与命中行数）';
+  }
+
+  function renderTasks() {
+    els.taskList.replaceChildren();
+    if (!state.tasks.length) {
+      els.taskList.appendChild(el('div', 'empty', '还没有导出任务'));
+      return;
+    }
+    state.tasks.forEach(t => {
+      const card = el('div', 'task');
+      const top = el('div', 'top');
+      const name = el('div', 'mono');
+      name.textContent = t.id + ' · ' + (t.mode === 'stream' ? '流式分批' : '全量入内存');
+      top.appendChild(name);
+      const right = el('div');
+      right.appendChild(el('span', 'badge s-' + t.status.toLowerCase(), t.status));
+      if (t.downloadUrl) {
+        const a = document.createElement('a');
+        a.href = t.downloadUrl;
+        a.download = t.id + '.csv';
+        const btn = el('button', 'ok', '下载 CSV');
+        btn.style.marginLeft = '8px';
+        a.appendChild(btn);
+        right.appendChild(a);
+      }
+      top.appendChild(right);
+      card.appendChild(top);
+      const bar = el('div', 'bar' + (t.downloadUrl ? ' done' : ''));
+      const fill = document.createElement('i');
+      fill.style.width = t.percent + '%';
+      bar.appendChild(fill);
+      card.appendChild(bar);
+      const meta = el('div', 'meta', t.processed + ' / ' + t.total + ' 行 · ' + t.percent + '% · 持有行对象估算 '
+        + t.peakMb + ' MB · 耗时 ' + t.elapsedMs + ' ms' + (t.error ? ' · ' + t.error : ''));
+      card.appendChild(meta);
+      els.taskList.appendChild(card);
+    });
+  }
+
+  let statsTimer;
+  let resetting = false;
+  function setDataReady(ready) {
+    for (const id of ['btn-offset', 'btn-keyset', 'btn-like', 'btn-func', 'btn-range', 'btn-export']) {
+      document.getElementById(id).disabled = !ready;
+    }
+  }
+  async function loadStats() {
+    clearTimeout(statsTimer);
+    const r = await api('/api/stats');
+    if (!r.ok) { return; }
+    const data = r.payload.data;
+    const count = data.rows.toLocaleString() + ' 行';
+    els.statRows.textContent = data.ready ? count : '准备中（已写入 ' + count + '）';
+    els.statHeap.textContent = '当前 JVM 已用 ' + data.heapUsedMb + ' MB / 上限 ' + data.heapMaxMb + ' MB';
+    setDataReady(data.ready && !resetting);
+    if (!data.ready) { statsTimer = setTimeout(loadStats, 650); }
+  }
+
+  async function runPaging(mode) {
+    showCode(mode === 'offset' ? 'offset' : 'keyset');
+    const page = Number(document.getElementById('in-page').value);
+    const size = Number(document.getElementById('in-size').value);
+    const offset = state.page.offset;
+    const matchingOffset = offset && offset.page === page && offset.offset === (page - 1) * size
+      && offset.rows.length === size;
+    const lastId = matchingOffset ? offset.firstId - 1 : Math.max(0, (page - 1) * size);
+    const q = mode === 'offset'
+      ? '/api/paging?mode=offset&page=' + page + '&size=' + size
+      : '/api/paging?mode=keyset&lastId=' + lastId + '&size=' + size;
+    const r = await api(q);
+    if (!r.ok) {
+      result('res-page', '⛔ 查询失败：' + bizMessage(r), 'bad');
+      return;
+    }
+    state.page[mode] = r.payload.data;
+    renderPage();
+    result('res-page', PAGE_TEXT[mode] + ' 第 ' + page + ' 页 → ' + r.payload.data.ms + ' ms，返回 '
+      + r.payload.data.rowCount + ' 行。' + r.payload.data.scannedHint + '。',
+    mode === 'keyset' ? 'ok' : 'bad');
+  }
+
+  async function runIndex(mode) {
+    showCode('index');
+    const r = await api('/api/index-demo?mode=' + encodeURIComponent(mode));
+    if (!r.ok) {
+      result('res-idx', '⛔ 查询失败：' + bizMessage(r), 'bad');
+      return;
+    }
+    state.idx[mode] = r.payload.data;
+    renderIdx();
+    result('res-idx', r.payload.data.label + ' → ' + r.payload.data.ms + ' ms，命中 '
+      + r.payload.data.matched + ' 行。' + r.payload.data.hint + '。',
+    mode === 'indexed-range' ? 'ok' : 'bad');
+  }
+
+  async function pollTask(id) {
+    const r = await api('/api/export/' + encodeURIComponent(id));
+    if (!r.ok) { return; }
+    const data = r.payload.data;
+    const idx = state.tasks.findIndex(t => t.id === id);
+    if (idx >= 0) { state.tasks[idx] = data; }
+    renderTasks();
+    if (data.active) {
+      setTimeout(() => pollTask(id), 400);
+    } else {
+      result('res-exp', data.downloadUrl
+        ? '导出完成：' + data.processed + ' 行 / ' + data.elapsedMs + ' ms，持有行对象估算 ' + data.peakMb
+          + ' MB（' + (data.mode === 'stream' ? '只持有一批' : '全量装进内存') + '）。'
+        : '导出失败：' + (data.error || '未知原因'),
+      data.downloadUrl ? 'ok' : 'bad');
+      await loadStats();
+    }
+  }
+
+  async function startExport() {
+    const rows = Number(document.getElementById('in-exp-rows').value);
+    const mode = document.getElementById('in-exp-mode').value;
+    showCode(mode === 'stream' ? 'export2' : 'export');
+    const r = await api('/api/export', { method: 'POST', body: JSON.stringify({ rows, mode }) });
+    if (!r.ok) {
+      result('res-exp', '⛔ 提交失败：' + bizMessage(r), 'bad');
+      return;
+    }
+    const task = r.payload.data;
+    state.tasks.unshift(task);
+    renderTasks();
+    result('res-exp', '任务已受理：' + task.id + '（HTTP 立刻返回，后端线程继续跑）。', 'ok');
+    pollTask(task.id);
+  }
+
+  document.getElementById('btn-offset').addEventListener('click', () => runPaging('offset'));
+  document.getElementById('btn-keyset').addEventListener('click', () => runPaging('keyset'));
+  document.getElementById('btn-page-reset').addEventListener('click', () => {
+    state.page = {};
+    renderPage();
+    result('res-page', '已清空分页对比结果。');
+  });
+  document.getElementById('btn-like').addEventListener('click', () => runIndex('leading-like'));
+  document.getElementById('btn-func').addEventListener('click', () => runIndex('function'));
+  document.getElementById('btn-range').addEventListener('click', () => runIndex('indexed-range'));
+  document.getElementById('btn-idx-reset').addEventListener('click', () => {
+    state.idx = {};
+    renderIdx();
+    els.idxPlan.textContent = '执行计划会显示在这里';
+    result('res-idx', '已清空索引对比结果。');
+  });
+  document.getElementById('btn-export').addEventListener('click', startExport);
+
+  document.getElementById('btn-reset').addEventListener('click', async () => {
+    const resetButton = document.getElementById('btn-reset');
+    resetting = true;
+    resetButton.disabled = true;
+    setDataReady(false);
+    els.statRows.textContent = '正在重建演示数据…';
+    try {
+      const r = await api('/api/reset', { method: 'POST' });
+      if (!r.ok) {
+        toast('重置失败', bizMessage(r), 'bad');
+        return;
+      }
+      state.page = {}; state.idx = {}; state.tasks = [];
+      renderPage(); renderIdx(); renderTasks();
+      result('res-exp', '已重建演示数据：' + r.payload.data.rows.toLocaleString() + ' 行，导出任务与临时文件已清理。');
+      toast('演示数据已重置', r.payload.data.rows + ' 行', 'ok');
+    } finally {
+      resetting = false;
+      resetButton.disabled = false;
+      await loadStats();
+    }
+  });
+
+  (async function init() {
+    setDataReady(false);
+    renderTabs();
+    if (Object.keys(CODE).length) { showCode(Object.keys(CODE)[0]); }
+    renderPage(); renderIdx(); renderTasks();
+    await Promise.all([loadStats(), (async () => {
+      const r = await api('/api/exports');
+      if (r.ok) {
+        state.tasks = r.payload.data || [];
+        renderTasks();
+        state.tasks.filter(t => t.active).forEach(t => pollTask(t.id));
+      }
+    })()]);
+  })();
+</script>
+</body>
+</html>

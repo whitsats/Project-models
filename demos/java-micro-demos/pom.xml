@@ -22,6 +22,9 @@
   <modules>
     <module>d01-approval-acl</module>
     <module>d02-inventory-oversell</module>
+    <module>d03-idempotency-mq</module>
+    <module>d04-redis-consistency</module>
+    <module>d05-deep-paging-export</module>
   </modules>
 
   <properties>

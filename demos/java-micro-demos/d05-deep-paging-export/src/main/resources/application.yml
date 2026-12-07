@@ -1,0 +1,36 @@
+server:
+  address: 127.0.0.1
+  port: 18085
+
+demo:
+  seed-on-startup: true
+  # 20 行/页，最后一页可对比 OFFSET 1000000 与游标 1000000
+  seed-rows: 1000020
+
+spring:
+  application:
+    name: d05-deep-paging-export
+
+  # 演示用内嵌 H2（MySQL 兼容模式）
+  # 换 demos/infra 真 MySQL（独立库 demo_report）：
+  #   url: jdbc:mysql://127.0.0.1:3307/demo_report?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai
+  #   driver-class-name: com.mysql.cj.jdbc.Driver
+  #   username: demo
+  #   password: ${MYSQL_PASSWORD:demo123456}
+  datasource:
+    url: jdbc:h2:mem:report;MODE=MySQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:schema.sql
+
+logging:
+  level:
+    root: INFO
+    com.example.paging: INFO
+  pattern:
+    console: "%d{HH:mm:ss.SSS} %-5level [%X{traceId:-}] %-42.42logger{40} : %msg%n"

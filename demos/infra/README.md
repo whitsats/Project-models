@@ -28,18 +28,24 @@ docker compose down               # 停止并删除容器（数据卷保留）
 docker compose down -v            # 连数据卷一起删（彻底回到初始态，初始化脚本会重新执行）
 ```
 
-> ⚠️ 初始化脚本（`mysql/init/*.sql`、`pgvector/init/*.sql`）**只在数据卷首次创建时执行一次**。
-> 想让它重新跑，必须 `docker compose down -v` 之后再 `up`。
+> 容器只会在数据卷首次创建时自动执行初始化脚本。已有 MySQL 数据卷可以手动运行下方的 Batch B 建库脚本，保留已有数据。
 
 ## 3. 初始化脚本挂点
 
 | 路径 | 作用 |
 | --- | --- |
-| `mysql/init/01-init.sql` | 建 `demo` / `demo_order` / `demo_inventory` 三个库，并建 D2 用的 `stock` 表 + 一条 10 件库存 |
+| `mysql/init/01-init.sql` | 建 `demo` / `demo_order` / `demo_approval` / `demo_inventory`，并初始化 D2 库存 |
+| `mysql/init/02-batch-b.sql` | 为 D3、D4、D5 建立并授权 `demo_pay` / `demo_cache` / `demo_report` |
 | `pgvector/init/01-init.sql` | 开启 `vector` 扩展，建 RAG 用的 `rag_chunk` 表与 HNSW 索引 |
 
 新增 Demo 需要的表，**优先由 Demo 自己启动时建**（如 D2 用内嵌 H2 的 `schema.sql`），
 共享脚本只放跨 Demo 的公共库，避免互相覆盖。
+
+### 在已有 MySQL 数据卷上启用 Batch B
+
+从 `demos/infra` 运行 `docker compose exec mysql mysql -uroot -p`，按提示输入本机 root 密码。
+进入 MySQL 客户端后运行 `SOURCE /docker-entrypoint-initdb.d/02-batch-b.sql;`。脚本只建库和授权，可重复执行。
+再按各 Demo 的 `application.yml` 注释配置业务账号和独立库。非 H2 启动会建缺失的表。需要种子数据时，在对应演示页点击「重置演示数据」，该操作会覆盖其独立库内的演示数据。
 
 ## 4. 连接信息速查
 

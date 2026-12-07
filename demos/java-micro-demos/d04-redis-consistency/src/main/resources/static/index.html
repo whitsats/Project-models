@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <link rel="icon" href="data:,"/>
+  <title>D4 缓存穿透 · 击穿 · 雪崩 · 双写一致性</title>
+  <style>
+    :root {
+      --bg: #0f172a; --panel: #1b2437; --line: #2c3a52;
+      --text: #e6edf7; --muted: #93a3bd; --ok: #34d399; --bad: #f87171; --warn: #fbbf24;
+      --brand: #60a5fa; --code: #7dd3fc;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 22px 18px 48px; background: var(--bg); color: var(--text);
+      font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+    }
+    .wrap { max-width: 1320px; margin: 0 auto; }
+    h1 { font-size: 21px; margin: 0 0 6px; }
+    .sub { color: var(--muted); font-size: 12.5px; line-height: 1.75; margin-bottom: 14px; }
+    .sub code, .hint code, .result code { font-family: Consolas, monospace; color: var(--code); }
+    .banner {
+      display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; align-items: center;
+      font-size: 12px; padding: 8px 12px; border-radius: 9px; margin-bottom: 14px;
+      border: 1px solid var(--line); background: #131c2c; color: #cbd5e1;
+    }
+    .banner b { color: var(--text); }
+    .layout { display: grid; grid-template-columns: minmax(0, 1.28fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+    .layout > * { min-width: 0; }
+    @media (max-width: 1080px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+    .col-code { position: sticky; top: 14px; }
+    @media (max-width: 1080px) { .col-code { position: static; } }
+    .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 15px 16px; margin-bottom: 13px; }
+    .sec-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+    .sec-head h3 { margin: 0; font-size: 13.5px; }
+    .sec-head small { color: var(--muted); font-size: 11.5px; font-family: Consolas, monospace; }
+    .hint { color: var(--muted); font-size: 11.5px; line-height: 1.7; margin-top: 9px; }
+    .field { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+    .field input, .field select {
+      padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: #101a2b;
+      color: var(--text); font-size: 12.5px; font-family: Consolas, monospace; min-width: 88px;
+    }
+    .field input.wide { min-width: 190px; }
+    .controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 9px; }
+    button { cursor: pointer; border: none; border-radius: 8px; padding: 7px 12px; font-size: 12.5px; font-weight: 600; color: #08131f; background: var(--brand); }
+    button:hover:not(:disabled) { filter: brightness(1.1); }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    button.ok { background: var(--ok); }
+    button.danger { background: var(--bad); }
+    button.ghost { background: #24344d; color: #dbe4f0; }
+    button.tab { background: #101a2b; color: var(--muted); border: 1px solid var(--line); font-weight: 500; }
+    button.tab.active { background: #1e3a5f; color: #fff; border-color: var(--brand); }
+    .result { margin-top: 9px; font-size: 12.5px; line-height: 1.65; padding: 8px 10px; border-radius: 8px; background: #101a2b; border-left: 3px solid var(--line); color: #cbd5e1; }
+    .result.ok { border-left-color: var(--ok); }
+    .result.bad { border-left-color: var(--bad); }
+    .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; margin-top: 9px; }
+    table.grid { width: 100%; min-width: 560px; border-collapse: collapse; font-size: 12px; }
+    table.grid th, table.grid td { border: 1px solid var(--line); padding: 6px 8px; text-align: left; }
+    table.grid th { background: #16233a; color: #cbd5e1; font-weight: 600; }
+    table.grid td.num { text-align: right; font-family: Consolas, monospace; }
+    table.grid td.mono { font-family: Consolas, monospace; color: #cbd5e1; }
+    table.grid tr.stale td { background: rgba(248,113,113,.10); }
+    .badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11px; background: #24344d; color: #cbd5e1; }
+    .badge.s-bad { background: rgba(248,113,113,.16); color: var(--bad); }
+    .badge.s-ok { background: rgba(52,211,153,.16); color: var(--ok); }
+    .empty { color: var(--muted); font-size: 12px; padding: 8px 4px; }
+    .verdict { margin-top: 9px; padding: 9px 11px; border-radius: 9px; font-size: 12.5px; line-height: 1.65; }
+    .verdict.ok { background: rgba(52,211,153,.10); border: 1px solid rgba(52,211,153,.35); }
+    .verdict.bad { background: rgba(248,113,113,.10); border: 1px solid rgba(248,113,113,.35); }
+    .code-tabs { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+    .code-box {
+      background: #0a1220; border: 1px solid var(--line); border-radius: 10px; padding: 9px 0;
+      overflow-x: auto; min-height: 320px; font-family: Consolas, "Courier New", monospace;
+      font-size: 12px; line-height: 1.65;
+    }
+    .code-line { display: flex; padding: 0 10px; white-space: pre-wrap; word-break: break-all; }
+    .code-line .ln { width: 30px; flex-shrink: 0; color: #51627f; user-select: none; }
+    .code-line.comment-row { color: var(--code); font-size: 11.5px; }
+    .code-line.comment-row .ln { color: transparent; }
+    .code-line.hl-ok { background: rgba(52,211,153,.13); border-left: 3px solid var(--ok); padding-left: 7px; }
+    .code-line.hl-bad { background: rgba(248,113,113,.14); border-left: 3px solid var(--bad); padding-left: 7px; }
+    .code-note { margin-top: 9px; padding: 8px 10px; border-radius: 8px; font-size: 12px; line-height: 1.65; background: #101a2b; border-left: 3px solid var(--brand); color: #cbd5e1; }
+    #toast {
+      position: fixed; right: 20px; bottom: 20px; max-width: 460px; padding: 11px 14px; border-radius: 10px;
+      font-size: 12.5px; line-height: 1.6; display: none; z-index: 20; border: 1px solid var(--line);
+      background: #131c2c; color: var(--text); box-shadow: 0 8px 24px rgba(0,0,0,.35);
+    }
+    #toast.ok { border-color: var(--ok); }
+    #toast.bad { border-color: var(--bad); }
+    #toast .code { font-family: Consolas, monospace; color: var(--code); }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <h1>缓存穿透 · 击穿 · 雪崩 · 双写一致性</h1>
+  <div class="sub">
+    三类「缓存没兜住」的问题各有专门解法：<b>穿透</b>缓存空值、<b>击穿</b>只放一个线程重建、<b>雪崩</b>给 TTL 加抖动。
+    第四块把「先删缓存 vs 先更新库」的脏读窗口逐步摊开——顺序不同，脏数据是「永久」还是「一个延迟窗口」的差别。
+  </div>
+
+  <div class="banner">
+    <span>当前缓存后端：<b id="backend">探测中…</b></span>
+    <span id="backend-hint">未连 Redis 时自动使用进程内模拟缓存，指标口径不变，页面会明确标注。</span>
+  </div>
+
+  <div class="layout">
+    <div>
+      <div class="panel">
+        <div class="sec-head">
+          <h3>① 缓存穿透：查不存在的 id，空值要不要缓存？</h3>
+          <small>product 表里没有这个 id</small>
+        </div>
+        <div class="controls">
+          <span class="field">商品 ID <input id="in-pen-id" type="number" value="999999" min="1"/></span>
+          <span class="field">请求次数 <input id="in-pen-times" type="number" value="100" min="1" max="500"/></span>
+          <span class="field">策略
+            <select id="in-pen-mode">
+              <option value="naive">不缓存空值</option>
+              <option value="null-cache">缓存空值（短 TTL）</option>
+            </select>
+          </span>
+          <button id="btn-pen-run">运行</button>
+        </div>
+        <div class="result" id="res-pen">尚未运行。建议先跑「不缓存空值」，再跑「缓存空值」对比回源次数。</div>
+        <div class="table-wrap">
+          <table class="grid">
+            <thead><tr><th>策略</th><th style="width:96px">回源 DB 次数</th><th style="width:96px">缓存命中</th><th>说明</th></tr></thead>
+            <tbody id="pen-body"><tr><td colspan="4" class="empty">还没有数据</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="sec-head">
+          <h3>② 缓存击穿：热点 key 过期瞬间，100 个线程一起回源？</h3>
+          <small>product#1 是热点商品</small>
+        </div>
+        <div class="controls">
+          <span class="field">并发线程 <input id="in-bd-threads" type="number" value="100" min="1" max="200"/></span>
+          <span class="field">策略
+            <select id="in-bd-mode">
+              <option value="naive">无锁：谁没命中谁回源</option>
+              <option value="mutex">SETNX：只放一个重建</option>
+            </select>
+          </span>
+          <button id="btn-bd-run">运行</button>
+        </div>
+        <div class="result" id="res-bd">尚未运行。两次都跑一遍，重点看「回源 DB 次数」。</div>
+        <div class="table-wrap">
+          <table class="grid">
+            <thead><tr><th>策略</th><th style="width:88px">回源 DB</th><th style="width:80px">缓存命中</th><th style="width:80px">兜底回源</th><th style="width:76px">耗时</th></tr></thead>
+            <tbody id="bd-body"><tr><td colspan="5" class="empty">还没有数据</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="sec-head">
+          <h3>③ 缓存雪崩：大批 key 同一秒过期，回源叠成尖峰</h3>
+          <small>按实际写入的 TTL 统计每秒过期数量</small>
+        </div>
+        <div class="controls">
+          <span class="field">key 数量 <input id="in-av-keys" type="number" value="600" min="10" max="5000"/></span>
+          <span class="field">策略
+            <select id="in-av-mode">
+              <option value="fixed">固定 TTL（同一秒全过期）</option>
+              <option value="jitter">TTL + 随机抖动</option>
+            </select>
+          </span>
+          <button id="btn-av-run">运行</button>
+        </div>
+        <div class="result" id="res-av">尚未运行。TTL 抖动不改缓存命中率，只改「什么时候一起回源」。</div>
+        <div class="table-wrap">
+          <table class="grid">
+            <thead><tr><th>策略</th><th style="width:100px">每秒过期峰值</th><th style="width:92px">平均每秒</th><th style="width:96px">峰值下降</th></tr></thead>
+            <tbody id="av-body"><tr><td colspan="4" class="empty">还没有数据</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="sec-head">
+          <h3>④ 双写一致性：先删缓存，还是先更新库？</h3>
+          <small>逐步执行真实交错顺序，把每个瞬间摊开</small>
+        </div>
+        <div class="controls">
+          <span class="field">策略
+            <select id="in-wc-strategy">
+              <option value="delete-first">先删缓存 → 再更新库</option>
+              <option value="update-first">先更新库 → 再删缓存</option>
+              <option value="double-delete">更新库 → 删缓存 → 延迟再删</option>
+            </select>
+          </span>
+          <span class="field"><label><input id="in-wc-racy" type="checkbox" checked/> 模拟并发读插进窗口</label></span>
+          <button id="btn-wc-run">运行</button>
+        </div>
+        <div class="result" id="res-wc">尚未运行。勾选并发读时对比「先删缓存」「先更新库」的脏窗口差异，再切「延迟双删」看脏值自愈（取消并发读则「先更新库」直接一致）。</div>
+        <div class="table-wrap">
+          <table class="grid">
+            <thead><tr><th style="width:34px">#</th><th style="width:86px">角色</th><th>动作</th><th style="width:64px">库里价格</th><th style="width:80px">缓存值</th></tr></thead>
+            <tbody id="wc-body"><tr><td colspan="5" class="empty">还没有步骤</td></tr></tbody>
+          </table>
+        </div>
+        <div id="wc-verdict"></div>
+      </div>
+    </div>
+
+    <aside class="col-code">
+      <div class="panel">
+        <div class="sec-head">
+          <h3>关键代码锚点（随操作 / Tab 切换）</h3>
+          <div>
+            <button class="ghost" id="btn-reset" style="margin-right:6px">重置演示数据</button>
+            <small id="code-file">—</small>
+          </div>
+        </div>
+        <div class="code-tabs" id="code-tabs"></div>
+        <div class="code-box" id="code-box"></div>
+        <div class="code-note" id="code-note"></div>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<div id="toast"></div>
+<script src="code-anchors.js"></script>
+<script>
+  const CODE = window.DEMO_CODE || {};
+  const state = { pen: {}, bd: {}, av: {} };
+
+  const els = {
+    backend: document.getElementById('backend'),
+    penBody: document.getElementById('pen-body'),
+    bdBody: document.getElementById('bd-body'),
+    avBody: document.getElementById('av-body'),
+    wcBody: document.getElementById('wc-body'),
+    wcVerdict: document.getElementById('wc-verdict'),
+    codeTabs: document.getElementById('code-tabs'),
+    codeBox: document.getElementById('code-box'),
+    codeFile: document.getElementById('code-file'),
+    codeNote: document.getElementById('code-note'),
+    toast: document.getElementById('toast')
+  };
+
+  function el(tag, cls, text) {
+    const node = document.createElement(tag);
+    if (cls) { node.className = cls; }
+    if (text !== undefined && text !== null) { node.textContent = String(text); }
+    return node;
+  }
+
+  function cell(tag, cls, text) { return el(tag, cls, text); }
+
+  async function api(path, options) {
+    const opt = options || {};
+    const headers = Object.assign({}, opt.headers || {});
+    if (opt.body) { headers['Content-Type'] = 'application/json'; }
+    const res = await fetch(path, Object.assign({}, opt, { headers }));
+    const text = await res.text();
+    let payload;
+    try { payload = text ? JSON.parse(text) : {}; } catch (e) { payload = { message: text }; }
+    return { ok: res.ok, status: res.status, payload: payload };
+  }
+
+  let toastTimer = null;
+  function toast(title, detail, kind, code) {
+    els.toast.replaceChildren();
+    els.toast.appendChild(el('b', '', title));
+    if (detail) { els.toast.appendChild(el('br')); els.toast.appendChild(document.createTextNode(detail)); }
+    if (code) { els.toast.appendChild(el('br')); els.toast.appendChild(el('span', 'code', code)); }
+    els.toast.className = kind || '';
+    els.toast.style.display = 'block';
+    if (toastTimer) { clearTimeout(toastTimer); }
+    toastTimer = setTimeout(() => { els.toast.style.display = 'none'; }, 7000);
+  }
+
+  function result(id, text, kind) {
+    const node = document.getElementById(id);
+    node.textContent = text;
+    node.className = 'result' + (kind ? ' ' + kind : '');
+  }
+
+  function bizMessage(r) {
+    const biz = r.payload.bizCode ? ' · ' + r.payload.bizCode : '';
+    return 'HTTP ' + r.status + biz + ' · ' + (r.payload.message || '') + ' · traceId ' + (r.payload.traceId || '-');
+  }
+
+  function showCode(key) {
+    const spec = CODE[key];
+    if (!spec) { return; }
+    els.codeFile.textContent = spec.file;
+    els.codeNote.textContent = spec.note;
+    els.codeBox.replaceChildren();
+    spec.lines.forEach(line => {
+      const hl = line.hl === 'ok' ? ' hl-ok' : (line.hl === 'bad' ? ' hl-bad' : '');
+      if (line.c) {
+        const c = el('div', 'code-line comment-row' + hl);
+        c.appendChild(el('span', 'ln', '·'));
+        c.appendChild(el('span', '', line.c));
+        els.codeBox.appendChild(c);
+      }
+      const row = el('div', 'code-line' + hl);
+      row.appendChild(el('span', 'ln', line.n));
+      row.appendChild(el('span', '', line.t));
+      els.codeBox.appendChild(row);
+    });
+    els.codeTabs.querySelectorAll('button').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.code === key);
+    });
+  }
+
+  function renderTabs() {
+    els.codeTabs.replaceChildren();
+    Object.keys(CODE).forEach(key => {
+      const btn = el('button', 'tab', CODE[key].title);
+      btn.type = 'button';
+      btn.dataset.code = key;
+      btn.addEventListener('click', () => showCode(key));
+      els.codeTabs.appendChild(btn);
+    });
+  }
+
+  const PEN_TEXT = { naive: '不缓存空值', 'null-cache': '缓存空值（短 TTL）' };
+  const BD_TEXT = { naive: '无锁回源', mutex: 'SETNX 单线程重建' };
+  const AV_TEXT = { fixed: '固定 TTL', jitter: 'TTL + 抖动' };
+
+  function renderPen() {
+    els.penBody.replaceChildren();
+    const keys = Object.keys(state.pen);
+    if (!keys.length) {
+      const tr = el('tr');
+      const td = el('td', 'empty', '还没有数据');
+      td.colSpan = 4;
+      tr.appendChild(td);
+      els.penBody.appendChild(tr);
+      return;
+    }
+    keys.forEach(k => {
+      const r = state.pen[k];
+      const tr = el('tr');
+      tr.appendChild(el('td', '', PEN_TEXT[k] || k));
+      tr.appendChild(el('td', 'num', r.dbHits));
+      tr.appendChild(el('td', 'num', r.cacheHits));
+      tr.appendChild(el('td', '', k === 'null-cache'
+        ? '第一次查库后写入空值占位，同 id 后续请求全部命中缓存'
+        : '数据库也没有这条数据，缓存永远不命中，每个请求都回源'));
+      els.penBody.appendChild(tr);
+    });
+  }
+
+  function renderBd() {
+    els.bdBody.replaceChildren();
+    const keys = Object.keys(state.bd);
+    if (!keys.length) {
+      const tr = el('tr');
+      const td = el('td', 'empty', '还没有数据');
+      td.colSpan = 5;
+      tr.appendChild(td);
+      els.bdBody.appendChild(tr);
+      return;
+    }
+    keys.forEach(k => {
+      const r = state.bd[k];
+      const tr = el('tr');
+      tr.appendChild(el('td', '', BD_TEXT[k] || k));
+      tr.appendChild(el('td', 'num', r.dbHits));
+      tr.appendChild(el('td', 'num', r.cacheHits));
+      tr.appendChild(el('td', 'num', r.fallbacks));
+      tr.appendChild(el('td', 'num', r.elapsedMs + ' ms'));
+      els.bdBody.appendChild(tr);
+    });
+  }
+
+  function renderAv() {
+    els.avBody.replaceChildren();
+    const keys = Object.keys(state.av);
+    if (!keys.length) {
+      const tr = el('tr');
+      const td = el('td', 'empty', '还没有数据');
+      td.colSpan = 4;
+      tr.appendChild(td);
+      els.avBody.appendChild(tr);
+      return;
+    }
+    keys.forEach(k => {
+      const r = state.av[k];
+      const tr = el('tr');
+      tr.appendChild(el('td', '', AV_TEXT[k] || k));
+      tr.appendChild(el('td', 'num', r.peakPerSecond));
+      tr.appendChild(el('td', 'num', r.avgPerSecond));
+      const saved = el('td', 'num', r.savedPercent + '%');
+      tr.appendChild(saved);
+      els.avBody.appendChild(tr);
+    });
+  }
+
+  function renderWrite(d) {
+    els.wcBody.replaceChildren();
+    (d.steps || []).forEach(s => {
+      const tr = el('tr', d.stale && s.cachePrice !== null && s.cachePrice !== String(d.dbPrice) ? 'stale' : '');
+      tr.appendChild(el('td', 'num', s.seq));
+      tr.appendChild(el('td', '', s.actor));
+      tr.appendChild(el('td', '', s.action + ' — ' + s.note));
+      tr.appendChild(el('td', 'num', s.dbPrice));
+      tr.appendChild(el('td', 'mono', s.cachePrice === null ? '（空）' : s.cachePrice));
+      els.wcBody.appendChild(tr);
+    });
+    els.wcVerdict.replaceChildren();
+    const box = el('div', 'verdict ' + (d.stale ? 'bad' : 'ok'));
+    const head = el('b', '', d.stale ? '❌ 最终缓存是脏数据：' : '✅ 最终缓存与库一致：');
+    box.appendChild(head);
+    box.appendChild(document.createTextNode('库 ' + d.dbPrice + ' / 缓存 ' + (d.cachePrice === null ? '（空，下次读回源）' : d.cachePrice)));
+    box.appendChild(el('br'));
+    box.appendChild(document.createTextNode(d.windowNote));
+    els.wcVerdict.appendChild(box);
+  }
+
+  async function loadStatus() {
+    const r = await api('/api/status');
+    if (!r.ok) { return; }
+    els.backend.textContent = r.payload.data.backendText;
+  }
+
+  async function runPen() {
+    showCode('penetration');
+    const id = Number(document.getElementById('in-pen-id').value);
+    const times = Number(document.getElementById('in-pen-times').value);
+    const mode = document.getElementById('in-pen-mode').value;
+    const r = await api('/api/penetration', { method: 'POST', body: JSON.stringify({ id, times, mode }) });
+    if (!r.ok) {
+      result('res-pen', '⛔ 运行失败：' + bizMessage(r), 'bad');
+      return;
+    }
+    state.pen[mode] = r.payload.data;
+    renderPen();
+    result('res-pen', '请求 ' + times + ' 次 → 回源 DB ' + r.payload.data.dbHits + ' 次，命中缓存 '
+      + r.payload.data.cacheHits + ' 次。' + (mode === 'null-cache'
+        ? '空值占位把后续请求全挡在缓存层。' : '数据库也没有这条数据，每次都击穿到库。'),
+    mode === 'null-cache' ? 'ok' : 'bad');
+  }
+
+  async function runBd() {
+    showCode('breakdown');
+    const threads = Number(document.getElementById('in-bd-threads').value);
+    const mode = document.getElementById('in-bd-mode').value;
+    const r = await api('/api/breakdown', { method: 'POST', body: JSON.stringify({ threads, mode }) });
+    if (!r.ok) {
+      result('res-bd', '⛔ 运行失败：' + bizMessage(r), 'bad');
+      return;
+    }
+    state.bd[mode] = r.payload.data;
+    renderBd();
+    result('res-bd', threads + ' 个线程同时抢过期热点 key → 回源 DB ' + r.payload.data.dbHits
+      + ' 次，缓存命中 ' + r.payload.data.cacheHits + ' 次，兜底回源 ' + r.payload.data.fallbacks + ' 次。',
+    r.payload.data.dbHits <= 1 ? 'ok' : 'bad');
+  }
+
+  async function runAv() {
+    showCode('avalanche');
+    const keys = Number(document.getElementById('in-av-keys').value);
+    const mode = document.getElementById('in-av-mode').value;
+    const r = await api('/api/avalanche', { method: 'POST', body: JSON.stringify({ keys, mode }) });
+    if (!r.ok) {
+      result('res-av', '⛔ 运行失败：' + bizMessage(r), 'bad');
+      return;
+    }
+    state.av[mode] = r.payload.data;
+    renderAv();
+    result('res-av', keys + ' 个 key → 每秒过期峰值 ' + r.payload.data.peakPerSecond
+      + '（平均 ' + r.payload.data.avgPerSecond + '/秒），抖动把峰值削掉 ' + r.payload.data.savedPercent + '%。',
+    mode === 'jitter' ? 'ok' : 'bad');
+  }
+
+  async function runWrite() {
+    const strategy = document.getElementById('in-wc-strategy').value;
+    showCode(strategy === 'delete-first' ? 'write' : 'write2');
+    const racy = document.getElementById('in-wc-racy').checked;
+    const r = await api('/api/write-consistency', { method: 'POST', body: JSON.stringify({ strategy, racy }) });
+    if (!r.ok) {
+      result('res-wc', '⛔ 运行失败：' + bizMessage(r), 'bad');
+      return;
+    }
+    renderWrite(r.payload.data);
+    result('res-wc', r.payload.data.stale
+      ? '最终缓存 ' + r.payload.data.cachePrice + ' ≠ 库 ' + r.payload.data.dbPrice + '：脏读已发生。'
+      : '最终缓存与库一致（库 ' + r.payload.data.dbPrice + '）。', r.payload.data.stale ? 'bad' : 'ok');
+  }
+
+  document.getElementById('btn-pen-run').addEventListener('click', runPen);
+  document.getElementById('btn-bd-run').addEventListener('click', runBd);
+  document.getElementById('btn-av-run').addEventListener('click', runAv);
+  document.getElementById('btn-wc-run').addEventListener('click', runWrite);
+
+  document.getElementById('btn-reset').addEventListener('click', async () => {
+    const r = await api('/api/reset', { method: 'POST' });
+    if (r.ok) {
+      state.pen = {}; state.bd = {}; state.av = {};
+      renderPen(); renderBd(); renderAv();
+      els.wcBody.replaceChildren();
+      els.wcVerdict.replaceChildren();
+      result('res-wc', '已重置：商品恢复种子价，缓存已清空。');
+      toast('演示数据已重置', '商品 ' + r.payload.data.products + ' 条，缓存已清空', 'ok');
+    } else {
+      toast('重置失败', r.payload.message || '', 'bad');
+    }
+  });
+
+  (async function init() {
+    renderTabs();
+    if (Object.keys(CODE).length) { showCode(Object.keys(CODE)[0]); }
+    renderPen(); renderBd(); renderAv();
+    await loadStatus();
+  })();
+</script>
+</body>
+</html>
