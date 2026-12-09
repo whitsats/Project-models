@@ -90,6 +90,7 @@
     }
     .code-line { display: flex; padding: 0 12px; white-space: pre-wrap; word-break: break-all; }
     .code-line .ln { width: 30px; flex-shrink: 0; color: #51627f; user-select: none; }
+    .code-line.divider { margin: 8px 0 4px; color: var(--muted); border-top: 1px dashed var(--line); }
     .code-line.comment-row { color: #7dd3fc; font-size: 12px; padding-top: 3px; }
     .code-line.comment-row .ln { color: transparent; }
     .code-line.hl-bad { background: rgba(248, 113, 113, 0.16); border-left: 3px solid var(--bad); padding-left: 9px; }
@@ -220,59 +221,14 @@
   </div>
 </div>
 
+<script src="code-anchors.js"></script>
 <script>
   const MODES = ['naive', 'condition', 'redis'];
   const LABEL = { naive: '无锁扣减', condition: '数据库条件更新', redis: 'Redis 预扣' };
   const logsEl = document.getElementById('logs');
   const logTag = document.getElementById('log-tag');
 
-  // 与 InventoryService.java 完全一致的关键代码片段（每行配大白话中文注释，方便弱基础学生看懂）
-  const CODE_SNIPPETS = {
-    naive: {
-      file: 'InventoryService.java · L59–L68 · deductNaive()',
-      note: '破案关键：第 60 行「查库存」和第 66 行「写回 qty - 1」之间存在竞态时间窗，100 个线程同时读到 10 并互相覆盖写回 9 → 卖出 100 件、库存却还剩 8~9。',
-      lines: [
-        { n: 59, t: 'public Result deductNaive() {', c: '// 反面教材：先把库存查出来，再在 Java 内存里判断并写回' },
-        { n: 60, t: '    Integer qty = jdbc.queryForObject("SELECT qty FROM stock WHERE id = ?", Integer.class, skuId);', c: '// ① 查库存：100 个并发线程几乎同时都读到了 10', hl: 'bad' },
-        { n: 61, t: '    if (qty == null || qty <= 0) {', c: '// ② 在 Java 里判断够不够（此时大家都觉得 10 > 0）' },
-        { n: 62, t: '        return Result.SOLD_OUT;', c: '//    没货才拦截；但并发下根本拦不住' },
-        { n: 63, t: '    }' },
-        { n: 64, t: '    sleepQuietly(2);', c: '// ⚠️ 竞态时间窗：真实业务里这里还有校验、算价、组装订单', hl: 'bad' },
-        { n: 66, t: '    jdbc.update("UPDATE stock SET qty = ? WHERE id = ?", qty - 1, skuId);', c: '// ③ 覆盖写回 9：后写的人把前 99 次扣减全覆盖掉了！', hl: 'bad' },
-        { n: 67, t: '    return Result.SUCCESS;', c: '//    结果 100 个线程全返回「扣减成功」→ 严重超卖' },
-        { n: 68, t: '}' }
-      ]
-    },
-    condition: {
-      file: 'InventoryService.java · L73–L78 · deductByCondition()',
-      note: '破案关键：把「库存够不够」塞进 WHERE qty > 0，数据库对同一行的 UPDATE 自动加行锁串行执行，返回影响行数 1=扣到、0=售罄；但注意 100 个请求全部打到了数据库！',
-      lines: [
-        { n: 73, t: 'public Result deductByCondition() {', c: '// 正解一（常规并发）：不先查库，直接让数据库一条 SQL 判并扣' },
-        { n: 75, t: '    int rows = jdbc.update(', c: '// jdbc.update 返回「这次真正改了几行数据」（100 个并发全会打到这里）' },
-        { n: 76, t: '            "UPDATE stock SET qty = qty - 1, version = version + 1 WHERE id = ? AND qty > 0", skuId);', c: '// ✅ 核心：把判断塞进 WHERE qty > 0，InnoDB 行锁保证同一行自动排队', hl: 'ok' },
-        { n: 77, t: '    return rows == 1 ? Result.SUCCESS : Result.SOLD_OUT;', c: '// ✅ 改了 1 行 = 抢到了；改了 0 行 = 库存已为 0，直接返回售罄', hl: 'ok' },
-        { n: 78, t: '}' }
-      ]
-    },
-    redis: {
-      file: 'InventoryService.java · L29–L36 & L83–L100 · LUA_PREDUCT / deductByRedis()',
-      note: '破案关键：Lua 在 Redis 单线程里原子执行「get → 判断 >0 → decr」，90 个售罄请求在内存层直接挡回（打到 DB 写次数从 100 降到 10），仅 10 个成功流量落库并做条件更新兜底。',
-      lines: [
-        { n: 29, t: 'private static final String LUA_PREDUCT = """', c: '// Redis Lua 脚本：整段一次执行完，中间绝不插队（原子性）' },
-        { n: 30, t: "        local stock = tonumber(redis.call('get', KEYS[1]))", c: '-- ① 从 Redis 内存读当前库存（KEYS[1] = demo:stock:1）', hl: 'ok' },
-        { n: 31, t: '        if stock and stock > 0 then', c: '-- ② 判断库存是否 > 0', hl: 'ok' },
-        { n: 32, t: "            redis.call('decr', KEYS[1]); return 1", c: '-- ③ 够就立刻减 1 并返回 1（预扣成功）', hl: 'ok' },
-        { n: 34, t: '        end; return 0', c: '--    不够直接返回 0（已售罄，不给进数据库）' },
-        { n: 36, t: '        """;' },
-        { n: 83, t: 'public Result deductByRedis() {', c: '// 正解二（秒杀削峰）：先在内存发号占位，抢到号才写数据库' },
-        { n: 86, t: '    Long ok = redis.execute(PREDUCT_SCRIPT, List.of(stockKey));', c: '// ✅ 把 Lua 交给 Redis 原子执行，100 并发瞬间在内存筛出 10 个', hl: 'ok' },
-        { n: 92, t: '    if (ok == null || ok == 0L) return Result.SOLD_OUT;', c: '// ✅ 90 个售罄请求在这里直接挡回去，完全不碰数据库！', hl: 'ok' },
-        { n: 97, t: '    int rows = jdbc.update("UPDATE stock SET qty = qty - 1, version = version + 1 WHERE id = ? AND qty > 0", skuId);', c: '// ✅ 只有抢到号的 10 个流量落库（DB 压力直降 90%），仍用 WHERE qty > 0 兜底', hl: 'ok' },
-        { n: 99, t: '    return rows == 1 ? Result.SUCCESS : Result.SOLD_OUT;', c: '//    按 DB 真实更新行数返回最终结果（生产中落库失败走补偿/对账）' },
-        { n: 100, t: '}' }
-      ]
-    }
-  };
+  const CODE_SNIPPETS = window.DEMO_CODE;
 
   function renderCode(mode) {
     const spec = CODE_SNIPPETS[mode] || CODE_SNIPPETS.naive;
@@ -281,6 +237,13 @@
     const box = document.getElementById('code-box');
     box.innerHTML = '';
     spec.lines.forEach(item => {
+      if (item.divider) {
+        const divider = document.createElement('div');
+        divider.className = 'code-line divider';
+        divider.textContent = item.divider;
+        box.appendChild(divider);
+        return;
+      }
       const hlClass = item.hl === 'bad' ? ' hl-bad' : (item.hl === 'ok' ? ' hl-ok' : '');
       if (item.c) {
         const crow = document.createElement('div');

@@ -26,6 +26,7 @@ public class TraceIdFilter implements Filter {
     @Override
     public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain)
             throws IOException, ServletException {
+    // #anchor:trace-id
         String traceId = "tr-" + UUID.randomUUID().toString().substring(0, 8);
         MDC.put(TraceIdHolder.KEY, traceId);
         if (response instanceof HttpServletResponse http) {
@@ -35,6 +36,7 @@ public class TraceIdFilter implements Filter {
             chain.doFilter(request, response);
         } finally {
             MDC.remove(TraceIdHolder.KEY);
+    // #/anchor:trace-id
         }
     }
 }

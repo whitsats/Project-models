@@ -189,7 +189,7 @@ sequenceDiagram
 ### 关键代码/配置片段（仅作落地锚点，不讲语法细节）
 
 ```java
-// ① 文件：demos/java-micro-demos/d01-approval-acl/src/main/java/com/example/approval/service/PermissionService.java · L37–L56
+// ① 文件：demos/java-micro-demos/d01-approval-acl/src/main/java/com/example/approval/service/PermissionService.java · L38–L58
 // 认证：把「登录态」换成「人」。缺头 / 格式非法 / 查无此人一律 401，绝不放进 SQL 报 500
 public UserAccount authenticate(String userIdHeader) {
     if (userIdHeader == null || userIdHeader.isBlank()) {
@@ -209,12 +209,12 @@ public UserAccount authenticate(String userIdHeader) {
     return found.get(0);
 }
 
-// ② 文件：同上 · L58–L61   RBAC：只认「角色→权限点」，完全不知道是哪条数据
+// ② 文件：同上 · L61–L65   RBAC：只认「角色→权限点」，完全不知道是哪条数据
 public boolean hasFunction(UserAccount user, String permission) {
     return FUNCTIONS.getOrDefault(permission, Set.of()).contains(user.role());
 }
 
-// ③ 文件：同上 · L63–L71   行级：把数据范围翻译成 SQL 片段（显式枚举角色，未知角色默认拒绝）
+// ③ 文件：同上 · L67–L77   行级：把数据范围翻译成 SQL 片段（显式枚举角色，未知角色默认拒绝）
 public ScopeFilter scopeFilter(UserAccount user) {
     return switch (user.role()) {
         case Role.EMPLOYEE -> new ScopeFilter("t.owner_id = ?", List.of(user.id()), "owner_id = " + user.id());
@@ -224,7 +224,7 @@ public ScopeFilter scopeFilter(UserAccount user) {
     };
 }
 
-// ④ 文件：同上 · L73–L81   动作前再判一次：列表过滤防「看到」，它防「改到」（未知角色默认拒绝）
+// ④ 文件：同上 · L79–L87   动作前再判一次：列表过滤防「看到」，它防「改到」（未知角色默认拒绝）
 public boolean canTouch(UserAccount user, long ownerId, long deptId) {
     return switch (user.role()) {
         case Role.EMPLOYEE -> ownerId == user.id();
@@ -249,7 +249,7 @@ public boolean canTouch(UserAccount user, long ownerId, long deptId) {
 
 2. **审计事务边界混用（拒绝被滚没 / 成功留幽灵记录）**
    - **根因逻辑**：`approve()` 是 `@Transactional`——如果拒绝留痕与业务同事务，越权抛 403 回滚后会看到**「越权列表永远是空的」**；反过来，如果成功留痕也走 `REQUIRES_NEW`，一旦业务提交阶段失败回滚，审计表会多出一条**「业务实际未通过、审计却记 SUCCESS」**的假记录。
-   - **标准兜底方案**：**拒绝留痕（DENIED）走 `Propagation.REQUIRES_NEW`**（`AuditService` L27），主事务回滚不影响取证；**成功留痕（SUCCESS）随主事务同提交**（`AuditService` L33），保证业务与成功证据同成同败。
+   - **标准兜底方案**：**拒绝留痕（DENIED）走 `Propagation.REQUIRES_NEW`**（`AuditService` L28），主事务回滚不影响取证；**成功留痕（SUCCESS）随主事务同提交**（`AuditService` L34），保证业务与成功证据同成同败。
 
 3. **审计表被业务改写 / 数据量爆掉**
    - **根因逻辑**：审计如果和业务表混在一起，一个 `UPDATE` 就能把证据改掉；纯文本全量记录半年就能到千万行，查询拖垮库。

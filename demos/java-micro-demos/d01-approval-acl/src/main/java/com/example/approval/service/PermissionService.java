@@ -33,6 +33,7 @@ public class PermissionService {
         this.jdbc = jdbc;
     }
 
+    // #anchor:authenticate
     /** ① 认证：能从登录态里解析出「人」才算进来（演示用请求头模拟，真实项目换成 JWT 解析） */
     public UserAccount authenticate(String userIdHeader) {
         if (userIdHeader == null || userIdHeader.isBlank()) {
@@ -53,20 +54,25 @@ public class PermissionService {
             throw new BizException(401, "UNAUTHENTICATED", "登录态无效：用户不存在 " + userId);
         }
         return found.get(0);
+    // #/anchor:authenticate
     }
 
+    // #anchor:rbac
     /** ② RBAC：只看「这个角色有没有这个功能权限」，跟具体是哪一条数据无关 */
     public boolean hasFunction(UserAccount user, String permission) {
         return FUNCTIONS.getOrDefault(permission, Set.of()).contains(user.role());
+    // #/anchor:rbac
     }
 
     /** ③ 行级数据权限：把「你能看哪些行」翻译成一段 SQL 条件，交给数据库执行（未知角色默认拒绝） */
+    // #anchor:scope-filter
     public ScopeFilter scopeFilter(UserAccount user) {
         return switch (user.role()) {
             case Role.EMPLOYEE -> new ScopeFilter("t.owner_id = ?", List.of(user.id()), "owner_id = " + user.id());
             case Role.MANAGER -> new ScopeFilter("t.dept_id = ?", List.of(user.deptId()), "dept_id = " + user.deptId());
             case Role.FINANCE -> new ScopeFilter("1 = 1", List.of(), "全公司 · 无行过滤");
             default -> new ScopeFilter("1 = 0", List.of(), "未知角色 · 默认拒绝");
+    // #/anchor:scope-filter
         };
     }
 

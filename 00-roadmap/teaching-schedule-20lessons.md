@@ -10,7 +10,7 @@
 
 ```mermaid
 flowchart LR
-    S1["一、总纲地图（1 课）<br/>第 1 课：M0<br/>岗位口径 · 选型边界 · 11 母型"] --> S2["二、Java 后端主线（9 课）<br/>第 2–10 课：M1–M7<br/>分层 · 权限 · 状态机 · 并发 · 幂等/MQ · 缓存 · 深分页<br/>Demo: D1-D5 (18081-18085)"]
+    S1["一、总纲地图（1 课）<br/>第 1 课：M0<br/>岗位口径 · 选型边界 · 11 母型"] -->     S2["二、Java 后端主线（9 课）<br/>第 2–10 课：M1–M7<br/>订单主线：分层/契约 · 权限 · 状态机 · 并发 · 幂等/MQ · 缓存 · 深分页与数据演进<br/>Demo: D1-D5 (18081-18085)"]
     S2 --> S3["三、AI 与 Agent 主线（8 课）<br/>第 11–18 课：M8–M14<br/>模型接入 · 记忆/SSE · 企业 RAG · Tool/MCP · Agent · 评测<br/>Demo: D6-D10 (18086-18090)"]
     S3 --> S4["四、上线排错与面试（2 课）<br/>第 19–20 课：M15–M16<br/>Docker/Nginx/三类故障 · 简历防穿帮与三层追问<br/>底座: demos/infra"]
 ```
@@ -41,17 +41,17 @@ flowchart LR
 
 | 课次 | 模块 | 讲义文件 | 课堂核心逻辑 | Demo 必点演示动作 | 课后 1~2 分钟口述验收题 |
 | --- | --- | --- | --- | --- | --- |
-| 第 2 课 | `M1` | [`M1-engineering-foundation.md`](../01-java-backend/M1-engineering-foundation.md) | Controller/Service/Repository 分层边界、DTO/VO/Entity 不混用、统一响应壳 `ApiResult`、全局异常 4xx/5xx、MDC `traceId` | 启动 `D1`（`18081`）：触发正常请求、缺 `Content-Type`（415）、非法参数（400），核对页面与控制台同一 `traceId` | 为什么不能直接把数据库 Entity 返回给前端？报错时怎么用 `traceId` 30 秒找到日志？ |
+| 第 2 课 | `M1` | [`M1-engineering-foundation.md`](../01-java-backend/M1-engineering-foundation.md) | Controller/Service/Repository 分层边界、DTO/VO/Entity 不混用、统一响应壳 `ApiResult`、全局异常 4xx/5xx、MDC `traceId`；**接口契约四要素与可重跑回归用例**；字段变更的前后兼容 | 启动 `D1`（`18081`）：先 `POST /api/reset`，再按 §4「接口契约与回归」跑 7 条用例（脚本开局自动重置）：`401`、`403 ROLE_DENIED`、`403 SCOPE_DENIED`、`200`、再点一次的 `409 STATE_ILLEGAL`、坏 JSON `400 BAD_JSON`、缺 `Content-Type` 的 `415`；核对 `bizCode`、单据状态、审计行与同一 `traceId`；重置后再跑一轮，两轮结果逐行一致 | 为什么不能直接把数据库 Entity 返回给前端？同一接口“成功、越权、重复提交”三条用例分别该返回什么，改一个 VO 字段怎么判断会不会弄坏前端？ |
 | 第 3 课 | `M2`（上） | [`M2-auth-data-permission.md`](../01-java-backend/M2-auth-data-permission.md) | 认证（JWT/Session）vs 角色鉴权（RBAC）vs 行级数据权限三层拆解；水平/垂直越权事故根因 | `D1` 切换普通员工 / 部门主管 / 财务角色，观察可见列表 2/3/4 张单的变化；演练越权触发 `403 ROLE_DENIED` | 认证、RBAC 鉴权和行级数据权限有什么区别？为什么不能只靠前端藏按钮？ |
 | 第 4 课 | `M2`（下） | [`M2-auth-data-permission.md`](../01-java-backend/M2-auth-data-permission.md) | 行级权限 Fail-Closed 默认拒绝原则；操作审计留痕的事务边界（成功随主事务、越权拦截用 `REQUIRES_NEW` 独立落库） | `D1` 演示越权审批被 403 `SCOPE_DENIED` 拦截后，审计日志表仍留下 `DENIED` 记录；切右侧锚点看 `REQUIRES_NEW` | 业务方法回滚了，为什么安全审计日志不能跟着回滚？怎么实现？ |
-| 第 5 课 | `M3` | [`M3-state-machine-workflow.md`](../01-java-backend/M3-state-machine-workflow.md) | 状态转移表驱动、非法流转拦截、重复提交与并发竞态处理、何时自建状态表 vs 引入 BPMN 引擎 | `D1` 点「通过/驳回」流转，重复点击触发 `409 INVALID_STATE`；查看状态转移表锚点代码 | 为什么不能用一堆 `if/else` 改订单/审批状态？并发两个人同时点“通过”怎么保证只生效一次？ |
-| 第 6 课 | `M4` | [`M4-inventory-concurrency.md`](../01-java-backend/M4-inventory-concurrency.md) | 超卖的并发读-改-写根因；DB 条件更新 `stock >= n`、乐观锁、Redis 预扣 + 失败回补对账；分布式锁边界 | 启动 `D2`（`18082`）：100 并发抢 10 件，对比「无锁版（必超卖）」vs「条件更新/预扣版（刚好扣 10 件）」与 `dbWrites` 100 vs 10 | 扣库存为什么 `先查再改` 会超卖？只用 SQL 条件更新够不够，什么时候要加 Redis 预扣？ |
+| 第 5 课 | `M3` | [`M3-state-machine-workflow.md`](../01-java-backend/M3-state-machine-workflow.md) | 状态转移表驱动、非法流转拦截、重复提交与并发竞态处理、何时自建状态表 vs 引入 BPMN 引擎 | `D1` 点「通过/驳回」流转，重复点击触发 `409 STATE_ILLEGAL`；查看状态转移表锚点代码 | 为什么不能用一堆 `if/else` 改订单/审批状态？并发两个人同时点“通过”怎么保证只生效一次？ |
+| 第 6 课 | `M4` | [`M4-inventory-concurrency.md`](../01-java-backend/M4-inventory-concurrency.md) | 超卖的并发读-改-写根因；DB 条件更新 `stock >= n`、乐观锁、Redis 预扣 + 失败回补对账；分布式锁边界；**双事务读可见性与写冲突**；**应用线程排队 / 连接池耗尽 / 热点行锁等待三种“慢”** | 启动 `D2`（`18082`），用 100 并发抢 10 件。无锁版超卖，SQL 条件更新只成功 10 次，两者仍各发起 100 次数据库写请求。接上 Redis 后，预扣版只让 10 个请求写库。`dbWrites` 统计发起写请求的次数 | 扣库存为什么 `先查再改` 会超卖？只用 SQL 条件更新够不够，什么时候要加 Redis 预扣？压测 QPS 上不去，怎么判断卡在应用线程、连接池还是行锁？ |
 | 第 7 课 | `M5`（上） | [`M5-idempotency-mq-async.md`](../01-java-backend/M5-idempotency-mq-async.md) | 接口幂等键与数据库唯一索引防重；支付回调重放 3 次只记 1 笔账；为什么只靠 `SELECT` 判重挡不住并发 | 启动 `D3`（`18083`）：同一回调幂等键连续重放 3 次，展示唯一索引挡住重复请求且只生成 1 条流水 | 第三方支付重复推 3 次回调怎么防重复入账？为什么必须靠唯一索引而不是先查再插？ |
-| 第 8 课 | `M5`（下） | [`M5-idempotency-mq-async.md`](../01-java-backend/M5-idempotency-mq-async.md) | MQ「至少一次投递 + 消费端幂等只生效一次」（Confirm/持久化/手动 Ack/重试与死信队列）；`K1` T+1 长/短/错账对账与异步任务状态机 | `D3` 演示 MQ 消费失败重试 3 次进死信队列，及回调事务失败回滚；对照 `M5` 对账流转图讲清 T+1 核销 | MQ 怎么保证消息不丢？为什么行业说“不追求严格一次投递，而是至少一次 + 消费幂等”？ |
+| 第 8 课 | `M5`（下） | [`M5-idempotency-mq-async.md`](../01-java-backend/M5-idempotency-mq-async.md) | 订单与待发事件同事务、发布确认和退回回执、消费提交后 Ack、重投去重。区分待发积压和队列积压。T+1 对账与任务四态。失败或租约到期才按原任务键接手（生产推演）。 | `D3` 演同一消息三次投递、两次重试后进入模拟死信，以及回调事务失败回滚。对照 `M5` §2.4 的时序图和 T+1 对账图。 | 发布确认到达后还要核对什么？队列积压时何时扩消费者？原实例恢复后，怎么避免它覆盖接手者的结果？ |
 | 第 9 课 | `M6` | [`M6-redis-cache-consistency.md`](../01-java-backend/M6-redis-cache-consistency.md) | 穿透 / 击穿 / 雪崩三件套与最小解法；「先删缓存后更库」vs「先更库后删缓存」脏读窗口对比、延迟双删与 TTL 兜底、热点 Key 互斥回源 | 启动 `D4`（`18084`）：并发压测复现「先删后更」脏读窗口，切换「先更后删 + 延迟双删」与热点互斥锁对比 | 为什么一般推荐“先更新数据库再删缓存”而不是反过来？删缓存失败了怎么兜底？ |
-| 第 10 课 | `M7` | [`M7-sql-optimization-export.md`](../01-java-backend/M7-sql-optimization-export.md) | `EXPLAIN` 关键列与常见索引失效；百万行 `LIMIT 1000000,20` 回表根因与游标分页（Keyset）；预聚合与流式异步导出防 OOM | 启动 `D5`（`18085`）：百万行第 50,001 页对比 `OFFSET` 与 `Keyset` 耗时；点异步导出观察任务号秒返、进度 0→100% 下载完整 CSV | `LIMIT 1000000, 20` 为什么慢？改成游标分页有什么业务限制？导出 30 万行怎么防 OOM？ |
+| 第 10 课 | `M7` | [`M7-sql-optimization-export.md`](../01-java-backend/M7-sql-optimization-export.md) | 执行计划、索引、游标分页、预聚合与流式导出。单库优化后按瓶颈选读写分离、归档或分片。归档时按版本条件删除，核对以唯一订单为单位。 | 启动 `D5`（`18085`），对比第 50,001 页 `OFFSET` 与 `Keyset` 的同批结果及耗时，演示异步导出。读写分离、归档、分片用 §2.4 三张图推演。 | 深分页为什么慢？支付成功后读到“待支付”怎么办？归档复制后订单被修改了，该怎么处理？ |
 
-**阶段过关验收（第 10 课后）**：学生独立画出「鉴权/行级权限 → 状态机 → 防超卖/幂等 → 缓存一致性 → 深分页导出」主线，并任选 2 篇做跨行业换皮（如库存→预约号源、支付对账→报销核销）。
+**阶段过关验收（第 10 课后）**。学生独立画出接口契约、权限、状态机、防超卖与幂等、缓存一致性和深分页导出的主线，并任选两个场景做跨行业换皮。再说明怎样验证单库优化，以及读压力、历史数据膨胀、写入或容量不足各对应哪条扩展路径。
 
 ---
 
@@ -66,7 +66,7 @@ flowchart LR
 | 第 13 课 | `M10`（上） | [`M10-rag-ingestion-hybrid.md`](../02-ai-agent/M10-rag-ingestion-hybrid.md) | 文档解析层短板（PDF 扫描件/复杂表格转键值对文本）、Chunking 标题切分 + 10%~20% 重叠、Embedding 与向量库选型对比（PGVector/Milvus/ES） | 对照 `M10` 离线摄取流程图拆解切块元数据（`docId/部门/版本`）；预览 `D7` 语料结构与 `D8` 20 篇制度文档（12 主+8 干扰） | 为什么说 RAG 效果上限很多时候卡在“文档解析和切分”，而不是模型本身？切分为什么要留重叠？ |
 | 第 14 课 | `M10`（下） | [`M10-rag-ingestion-hybrid.md`](../02-ai-agent/M10-rag-ingestion-hybrid.md) | 纯向量 vs 纯 BM25 优缺点互补；为什么两路分数量纲不同不能直接相加；RRF 公式 `1/(60+rank)` 中 `k=60` 的平滑作用 | 启动 `D8`（`18088`）：点击预设 `Q07`「发布前需要完成哪些验证」三列同屏对比纯向量空 vs BM25/混合命中；切右侧锚点对照 BM25/向量/RRF 代码 | 为什么要做向量 + BM25 混合检索？RRF 公式里 `k=60` 起什么作用？ |
 | 第 15 课 | `M11` | [`M11-rag-rerank-citation-acl.md`](../02-ai-agent/M11-rag-rerank-citation-acl.md) | 独立精排 Rerank（粗排看共识、精排看贴合）；原文引用 `[1][2][3]` 溯源与两类拒答；**检索前权限过滤**（先按角色裁剪再打分）与文档增量更新 | 启动 `D7`（`18087`）：一镜双演——同一句财务问题，切 `研发` 角色在召回前拦截 `REFUSED_NO_ACCESS`（零泄露），切 `财务` 角色返回 Top-3 + `[1][2][3]` 流式引用作答；测访客问无关题触发 `REFUSED_NO_EVIDENCE` | 为什么企业知识库不能“先检索再按权限过滤”？无权限拒答和无证据拒答为什么要分开？ |
-| 第 16 课 | `M12` | [`M12-tool-calling-mcp.md`](../02-ai-agent/M12-tool-calling-mcp.md) | 工具注册 → JSON Schema → 模型选工具 → 服务端参数校验与只读白名单 → 执行回填；MCP 协议帧（`initialize/tools-list/tools-call`）与 Stdio / Streamable HTTP 演进 | 启动 `D9`（`18089`）：依次点「只读查数（允许）」「改订单金额（403 `WRITE_BLOCKED`）」「删除订单（403 `TOOL_NOT_ALLOWED`）」「非法参数（400 `BAD_TOOL_ARGS`）」，展开 MCP JSON-RPC 协议帧与右侧 6 个锚点 Tab | 为什么不能靠 Prompt 禁止模型改数据？MCP 和 Function Calling 是什么关系？ |
+| 第 16 课 | `M12` | [`M12-tool-calling-mcp.md`](../02-ai-agent/M12-tool-calling-mcp.md) | 工具注册 → JSON Schema → 模型选工具 → 服务端参数校验与只读白名单 → 执行回填；MCP 协议帧与 Stdio / Streamable HTTP 演进；**行级订单隔离（服务端从登录态取 `userId`，LLM 只给订单号，查询同时受订单号与数据范围约束）** | 启动 `D9`（`18089`）：依次点「只读查数（允许）」「改订单金额（403 `WRITE_BLOCKED`）」「删除订单（403 `TOOL_NOT_ALLOWED`）」「非法参数（400 `BAD_TOOL_ARGS`）」，展开 MCP JSON-RPC 协议帧与右侧 6 个锚点 Tab；**行级隔离按 §2.4 图讲，用 `D1` 越权实测作证，不在 D9 页面上演** | 为什么不能靠 Prompt 禁止模型改数据？只读工具已在白名单、订单号格式也对，为什么这个用户仍查不到 A1001？ |
 | 第 17 课 | `M13` | [`M13-agent-orchestration-python.md`](../02-ai-agent/M13-agent-orchestration-python.md) | ReAct vs 显式状态机分工；最大步数护栏防死循环；HITL `interrupt` 挂起释放线程与 `Command(resume=...)` 恢复（副作用放在断点后）；Java 主站 + Python 轻旁路协同与 Dify 边界 | 同启 `D9`（`18089`）+ `D10`（`18090`）：在 `D10` 跑通「只读直出 / 建工单挂起→驳回与批准 / 排查循环步数熔断」；在 `D9` 页点「经 Java 发起工单」验证 `X-Trace-Id` 透传，停 `D10` 复现 `503 AGENT_DEGRADED` | HITL 审批挂起时会占着 HTTP 线程吗？为什么不能把写库操作放在 `interrupt()` 之前？Python 旁路挂了怎么不拖垮 Java 主站？ |
 | 第 18 课 | `M14` | [`M14-ai-eval-cost-observability.md`](../02-ai-agent/M14-ai-eval-cost-observability.md) | 检索/答案/权限三层评测（`Recall@K` / 引用率 / 拒答率 / 误拒答率 / 越权 0 召回）；Token 预算治理；Span 级 Trace 与 `bizCode` 分桶可观测 | 在 `D8`（`18088`）Tab ② 点「一键跑 20 题」，核对纯向量 `75%` vs BM25 `100%` vs 混合 `100%`、引用率 `100%`、拒答率 `100%`、误拒答率 `0%`，对照每题详情表讲清指标口径 | 怎么向面试官证明你的 RAG 改完后“真的变好了”？引用率 100% 就说明回答完全没问题吗？ |
 
@@ -80,8 +80,8 @@ flowchart LR
 
 | 课次 | 模块 | 讲义文件 | 课堂核心逻辑 | Demo 必点演示动作 | 课后 1~2 分钟口述验收题 |
 | --- | --- | --- | --- | --- | --- |
-| 第 19 课 | `M15` | [`M15-docker-deploy-troubleshooting.md`](../03-fullstack-integration/M15-docker-deploy-troubleshooting.md) | Docker Compose 本地中间件编排（端口错开 / `healthcheck` / 命名卷 / 旧卷不重跑 init 坑）；Nginx 反代与 SSE `proxy_buffering off` / `X-Accel-Buffering: no`；看日志 + `traceId` 定位慢查询/死锁/上游超时 | 在 `demos/infra/` 演示 `docker compose ps`（4 服务 healthy）；对照 `M15` Nginx 配置演示 `D6` 流式响应头 `X-Accel-Buffering: no` 与 `X-Trace-Id` 透传；过一遍三类故障排障决策树 | 本地 SSE 正常，上线过 Nginx 后变成一次性吐完是什么原因？收到线上 504 和 500 排查路径有什么不同？ |
-| 第 20 课 | `M16` | [`M16-interview-defense-playbook.md`](../04-interview-prep/M16-interview-defense-playbook.md) | 10 类高危简历写法降维改写；3 分钟四段式项目总述模板；L1/L2/L3 追问与高频参数级追问演练；T3 源码体面收口话术 | 全班逐人拿自己改写后的 3 条简历经历做 3 分钟总述 + 现场三层追问演练；用 `M16` §5 模拟面试 Prompt 布置课后 10 分钟自测 | 现场脱稿完成 3 分钟项目总述，并当场回答“上线遇到过什么坑 / RRF k=60 / 如果重做改哪里”三连问。 |
+| 第 19 课 | `M15` | [`M15-docker-deploy-troubleshooting.md`](../03-fullstack-integration/M15-docker-deploy-troubleshooting.md) | Docker Compose 编排（端口错开 / `healthcheck` / 命名卷 / 旧卷不重跑 init 坑）；Nginx 反代与 SSE 禁缓冲；**双实例分流、故障摘除、会话共享**；**何时拆微服务（业务数据归属 / 独立发布 / 独立扩容）**；慢查询/死锁/上游超时；**发布回滚与备份恢复流程** | 在 `demos/infra/` 演示 `docker compose ps`（4 服务 healthy）；对照 Nginx 配置演示 `D6` 流式响应头与 `X-Trace-Id` 透传；过一遍排障决策树；双实例拓扑、回滚与恢复用 §2.4/§5 图讲，不冒充实测 | 本地 SSE 正常，上线过 Nginx 后变成一次性吐完是什么原因？504 和 500 排查路径有什么不同？发布后错误率上升、数据被误删，分别怎么回滚和恢复？ |
+| 第 20 课 | `M16` | [`M16-interview-defense-playbook.md`](../04-interview-prep/M16-interview-defense-playbook.md) | 10 类高危简历写法降维改写；3 分钟四段式项目总述模板；L1/L2/L3 追问与高频参数级追问演练；**结课答辩：架构图 + 两条实测记录 + 三分钟口述，现场变题（改一个故障条件）**；T3 源码体面收口话术 | 全班逐人交「订单架构图改写版 + 两条 Demo 实测记录 + 3 分钟总述」；讲师按 §3.4 改条件（去登录头 / 改库存为 0 / 重推回调 / D9 传错类型 / 换成写操作），学生说清请求去向、异常处理与验证方式 | 现场脱稿完成 3 分钟项目总述；抽一个变题答“哪层拦、返回什么、怎么验证”；说明哪些是样板实测、哪些是生产推演。 |
 
 **结课验收（第 20 课后）**：每位学生交付「降维安全版简历项目 3 条 + 3 分钟口述稿 + 至少 2 个微 Demo 本机跑通演示能力」。
 
@@ -110,5 +110,5 @@ flowchart LR
 
 1. **课前一键打包**：提前执行一次 `mvn -q -f demos/java-micro-demos/pom.xml package -DskipTests`，课上直接 `java -jar target/<demo>.jar` 秒启，不赌现场网速。
 2. **每课开演前先点「重置演示数据」**：所有 Demo 均提供真实 `POST /api/reset`，避免上一班留下的历史会话、工单或审计记录干扰演示。
-3. **中间件旧数据卷提醒**：使用 `demos/infra/docker-compose.yml` 时，MySQL 初始化脚本只在首次建卷时执行；如遇缺库按 [`M15` §6.1](../03-fullstack-integration/M15-docker-deploy-troubleshooting.md#61-已实测结果2026-12-07本机-docker-2962--compose-v531) 补跑幂等 `01-init.sql` 与 `02-batch-b.sql`。
+3. **中间件旧数据卷提醒**：使用 `demos/infra/docker-compose.yml` 时，MySQL 初始化脚本只在首次建卷时执行；如遇缺库按 [`M15` §6.1](../03-fullstack-integration/M15-docker-deploy-troubleshooting.md#61-已实测结果) 补跑幂等 `01-init.sql` 与 `02-batch-b.sql`。
 4. **讲完立即收口进程**：每课结束关闭对应 Demo 进程，避免端口占用或后台耗电。

@@ -20,13 +20,13 @@
 | `03-fullstack-integration/` | 全栈部署排错与跨栈串联讲义（`M15`，1 课 / 5%） |
 | `04-interview-prep/` | 简历防穿帮与三层连环追问总包（`M16`，1 课 / 5%） |
 | `demos/` | 共享中间件底座（`infra/`）+ 10 个单场景可启动微 Demo（`D1`–`D10`，端口 `18081`–`18090`） |
-| `site/` | 零依赖轻量网页文档站（构建脚本 + `127.0.0.1:18080` 本地预览，原生离线渲染 20 页与 49 张 Mermaid 图） |
+| `site/` | 零依赖轻量网页文档站（构建脚本 + `127.0.0.1:18080` 本地预览，原生离线渲染 20 页与 60 张 Mermaid 图） |
 | `templates/` | 讲义标准模板（[`module-template.md`](./templates/module-template.md)） |
 
 ## 轻量网页文档站一键构建与预览
 
 ```powershell
-# 1. 构建静态站到 site/dist/（自动打包本地 mermaid.min.js，支持双击 index.html 离线打开）
+# 1. 构建静态站到 site/dist/（内置 Mermaid 引擎，可断网构建并双击 index.html 打开）
 node site/build.mjs
 
 # 2. 启动本机预览（仅绑定 127.0.0.1:18080，可用 $env:SITE_PORT 改端口）
@@ -41,4 +41,4 @@ node site/serve.mjs
 - [x] **Step 1 & ⛔ Gate 1（2026-12-07 正式勾选冻结 v5.1）**：一手 JD 挖掘（含目标岗条件概率复算）、64 场景宽池、45/47 外部断言核对；已勾定 **11 个核心母型场景**（A1/A2/A4/B1/B3/C1/D1/I1/K1/L1/N4）、M0–M16（20 课）、D1–D10（10 微 Demo）与轻量网页文档站格式
 - [x] **Step 2 & ⛔ Gate 2（2026-12-07 通过）**：搭建共享底座（`demos/infra/` + Java Maven 父工程 + Python `uv` 3.12 环境）并定调 P0 样板（`M4` 讲义 + `D2` 带同屏注释代码与 DB 写对比演示页）
 - [x] **Step 3 & ⛔ Gate 3A–3D（2026-12-08 全部通过）**：分 4 批完成 `M0–M16` 共 17 份讲义（20 课）+ `D1–D10` 共 10 个可一键启动单场景微 Demo（8 个 Java + 2 个 Python），全部通过独立审计与全量回归
-- [x] **Step 4 & ⛔ Gate 4（2026-12-08 正式通过，全项目收官）**：基础约定统一为 20 课制（不按周）、交付 20 课授课总表（`00-roadmap/teaching-schedule-20lessons.md`）与零依赖轻量网页文档站（`site/`，20 页 / 49 张 Mermaid 原生离线渲染 + 414px 0 溢出全通）
+- [x] **Step 4 & ⛔ Gate 4（2026-12-08 正式通过，全项目收官）**：基础约定统一为 20 课制（不按周）、交付 20 课授课总表（`00-roadmap/teaching-schedule-20lessons.md`）与零依赖轻量网页文档站（`site/`，交付时 20 页 / 49 张 Mermaid；2026-12-09 讲义改写后重建为 20 页 / 60 张，414px 0 溢出全通）

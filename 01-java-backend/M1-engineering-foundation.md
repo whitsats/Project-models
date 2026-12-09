@@ -182,7 +182,7 @@ sequenceDiagram
 ### 关键代码/配置片段（仅作落地锚点，不讲语法细节）
 
 ```java
-// ① 文件：demos/java-micro-demos/d01-approval-acl/src/main/java/com/example/approval/web/ApprovalController.java · L56–L61
+// ① 文件：demos/java-micro-demos/d01-approval-acl/src/main/java/com/example/approval/web/ApprovalController.java · L57–L62
 // Controller 的全部职责：取参数 → 认证出「人」→ 交给 service，业务判断一行都没有
 @GetMapping("/tickets")
 public ApiResult<List<TicketVO>> tickets(@RequestHeader(value = "X-User-Id", required = false) String userId) {
@@ -210,7 +210,7 @@ public ResponseEntity<ApiResult<Void>> onUnknown(Exception e) {
             .body(ApiResult.fail(500, "INTERNAL_ERROR", "服务器开小差了，请把 traceId 提供给客服"));
 }
 
-// ④ 文件：.../web/TraceIdFilter.java · L29–L37
+// ④ 文件：.../web/TraceIdFilter.java · L30–L38
 // 一个请求一个号：进 MDC（日志自动带）→ 回写响应头（用户能念出来）→ finally 清掉（防串号）
 String traceId = "tr-" + UUID.randomUUID().toString().substring(0, 8);
 MDC.put(TraceIdHolder.KEY, traceId);
@@ -224,7 +224,69 @@ try {
 }
 ```
 
-> **面试可用的一句话解释**：异常不吞、字段不越界、日志有单号——这三件事决定了「线上出事时你是 5 分钟定位还是 5 小时」。
+### 接口契约与回归：把 D1 的审批接口写成可重跑用例
+
+分层管的是「代码怎么摆」，**契约管的是「接口答应给调用方什么」**。契约有四件事，缺一件联调就会扯皮：
+
+| 契约项 | 具体约定 | 这份讲义里谁负责 |
+| --- | --- | --- |
+| 路径与方法 | `POST /api/tickets/{id}/approve`，必须是 JSON 请求体 | Controller 的注解 |
+| 入参 | 必填 `decision`（`APPROVED` / `REJECTED`），可选 `reason` | DTO + 参数校验 |
+| 出参 | HTTP 状态码 + `code` / `bizCode` / `message` / `data` / `traceId` | `ApiResult` + 全局异常处理器 |
+| 副作用 | 单据状态只能按状态机变一次；每次尝试都留一条审计 | Service + `AuditService` |
+
+**「回归」不是跑一遍看没报错，而是把「同一份输入应该得到同一份结果」写成用例，每次改动后重跑。** 下面 8 条用例（第 0 条是开局重置）覆盖了 D1 审批接口最常见的四类结果（成功、无权限、状态冲突、请求格式错）：
+
+| # | 输入 | 期望 HTTP | 期望 `bizCode` | 期望单据状态 | 期望审计 `result` |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 开局先 `POST /api/reset` | `200` | `OK` | 4 张单回到 `PENDING / PENDING / PENDING / APPROVED` | 只剩 1 条 `RESET` · `SUCCESS` |
+| 1 | 无 `X-User-Id` 查列表 | `401` | `UNAUTHENTICATED` | 不变 | 不写（认不出人，不记业务动作） |
+| 2 | 员工 `1001` 审批 #1 | `403` | `ROLE_DENIED` | 仍为 `PENDING` | `DENIED` |
+| 3 | 主管 `1002` 审批跨部门 #3 | `403` | `SCOPE_DENIED` | 仍为 `PENDING` | `DENIED` |
+| 4 | 主管 `1002` 审批 #1 | `200` | `OK` | `PENDING → APPROVED` | `SUCCESS` |
+| 5 | 再审批一次 #1 | `409` | `STATE_ILLEGAL` | 仍为 `APPROVED`（不重复生效） | `DENIED` |
+| 6 | 请求体坏掉（发 `{`） | `400` | `BAD_JSON` | 不变 | 不写（没进到业务层） |
+| 7 | 缺 `Content-Type` | `415` | `UNSUPPORTED_MEDIA_TYPE` | 不变 | 不写（没进到业务层） |
+
+> 第 5 条是最容易被漏掉的一条：**「成功一次」不等于「只有一次」**。回归用例必须包含「再点一次」，否则幂等和状态机的缺陷永远测不出来（幂等在 `M5` 展开，状态机在 `M3` 展开）。
+
+> 第 0 条同样不能省：**回归的第一步不是打接口，是把数据重置到已知状态。** 上一轮已经把 #1 改成 `APPROVED`，不重置就直接跑第二轮，第 4 条会拿到 `409 STATE_ILLEGAL`——看上去像“接口坏了”，实际是用例前提被上一轮改掉了。
+
+仓库里带了一个可直接跑两轮的脚本：`demos/java-micro-demos/d01-approval-acl/scripts/regress_d1.py`。它每轮开头先 `POST /api/reset`，再逐例核对 **HTTP + `bizCode` + 单据状态 + 审计**，全部通过才退出 0：
+
+```bash
+# 终端 A：起 D1（已打包时）
+java -jar demos/java-micro-demos/d01-approval-acl/target/d01-approval-acl.jar
+# 终端 B：连跑两轮（脚本自己重置）
+python demos/java-micro-demos/d01-approval-acl/scripts/regress_d1.py; echo "round1=$?"
+python demos/java-micro-demos/d01-approval-acl/scripts/regress_d1.py; echo "round2=$?"
+```
+
+**本机实测（2026-12-09，两轮）**：两轮都是 `SUMMARY passed=27/27`、退出码 `0`，逐行输出相同。27 条断言覆盖了上面 8 条用例的 HTTP 状态码与 `bizCode`、`#1/#2/#3` 的最终状态，以及审计序列 `[(1,APPROVE,DENIED), (1,APPROVE,SUCCESS), (3,APPROVE,DENIED), (1,APPROVE,DENIED), (0,RESET,SUCCESS)]`。
+
+**行级可见性也是契约，不是脚本的妥协**：脚本断言主管 `1002` 的列表是 `[1, 2, 4]`，财务 `1003` 是 `[1, 2, 3, 4]`。`#3` 属于市场部，主管本来就看不到——所以判“#3 仍是 `PENDING`”必须用能看见它的身份（`1003`）查。用主管查完拿到空，不能当成“数据丢了”，也不能把断言改宽来迁就。
+
+一条命令手查同一件事（值已按 D1 核对）：
+
+```bash
+U='http://127.0.0.1:18081'
+# 全量状态（财务 1003 能看到 4 张）：应只有 #1 变成 APPROVED
+curl -s "$U/api/tickets" -H 'X-User-Id: 1003' | python -c 'import json,sys;print([(t["id"],t["status"]) for t in json.load(sys.stdin)["data"]])'
+# 行级可见性（主管 1002 只看得到 1/2/4）：#3 不在列表里，不是被删了
+curl -s "$U/api/tickets" -H 'X-User-Id: 1002' | python -c 'import json,sys;print([t["id"] for t in json.load(sys.stdin)["data"]])'
+```
+
+**两轮一致才算通过**：第一轮跑完，**再 `POST /api/reset`**，然后原样跑第二轮。两轮的 27 条断言应逐行相同。不一致通常只有两种原因：数据没重置干净，或者用例依赖了上一轮的副作用。
+
+> 现场核对时记住：`RESET` 本身也会写一条 `SUCCESS` 审计（操作人“系统”），所以重置后审计里应有 1 条记录，不是 0 条。
+
+**字段变更怎么不破坏前端（兼容性判断）**：
+
+- **加字段是兼容的**：VO 里新增一个 `canApprove`，老前端不认识就忽略，不会崩。本 Demo 的「按角色算 `canApprove`」就是这么加的。
+- **改字段名、改类型、删字段是破坏性的**：把 `amount` 从 `int` 改成 `string`，前端一算金额就 `NaN`。真要做就开新版本路径（`/v2/...`）或新旧字段并存一个版本周期，等调用方全部切完再删。
+- **不要靠「前端会兼容」赌**：DTO 对未声明字段的态度要写进约定（本 Demo 用 JSON Schema 的 `additionalProperties: false` 在工具侧拒绝脏参数，见 `M12`）；契约测试跑在 CI 里，比口头约定可靠。
+
+> **面试可用的一句话解释**：异常不吞、字段不越界、日志有单号、契约有回归——前三条决定「出事时能不能定位」，第四条决定「改完会不会把老功能改坏」。
 
 ---
 
@@ -247,7 +309,7 @@ try {
 
 4. **审计留痕的事务边界放错（成功与拒绝必须区分）**
    - **根因逻辑**：`approve()` 标注了 `@Transactional`——若**拒绝留痕（DENIED）**与业务同事务，抛 403 回滚时会把越权证据一起冲掉；反过来，若**成功留痕（SUCCESS）**也走独立事务，一旦主事务提交失败回滚，就会留下「业务未改但审计写成功」的假成功幽灵记录。
-   - **标准兜底方案**：**拒绝留痕走独立事务**（`Propagation.REQUIRES_NEW`，见 `AuditService` L27）；**成功留痕随业务主事务同提交**（`AuditService` L33），保证业务与成功证据同成同败，`M2` 会再展开。
+   - **标准兜底方案**：**拒绝留痕走独立事务**（`Propagation.REQUIRES_NEW`，见 `AuditService` L28）；**成功留痕随业务主事务同提交**（`AuditService` L34），保证业务与成功证据同成同败，`M2` 会再展开。
 
 ---
 
@@ -282,7 +344,8 @@ try {
   | 非法格式登录头 | `GET /api/tickets`（`X-User-Id: abc`） | `401` + `bizCode=UNAUTHENTICATED` + `登录态无效：X-User-Id 格式非法`（**不是 500**） |
   | 正常审批 | 主管审 #1 | `200` + `bizCode=OK` + `statusText=已通过`，日志含同号「收到审批请求 / 审批完成」 |
   | 越权（功能权限） | 员工审 #1 | `403` + `bizCode=ROLE_DENIED` + `越权拦截：普通员工没有审批权限` |
-  | 越权（数据范围） | 主管审跨部门 #3 | `403` + `bizCode=SCOPE_DENIED` + `该单据不在你的数据范围内` |
+  | 越权（数据范围） | 主管审跨部门 #3 | `403` + `bizCode=SCOPE_DENIED` + `越权拦截：该单据不在你的数据范围内` |
+  | 重复审批（已通过再点一次） | 主管再批 #1 | `409` + `bizCode=STATE_ILLEGAL` + `非法流转：单据当前为【已通过】` |
   | 空请求体审批 | `POST /api/tickets/1/approve`（无 body） | `400` + `bizCode=BAD_DECISION` + 要求显式传入 `decision`（不隐式同意） |
   | 参数类型错 | `GET /api/audit?limit=abc` | `400` + `bizCode=BAD_PARAM` + `请求参数格式不正确：limit`（**不是 500**） |
   | 请求体坏掉 | `-d '{bad json'` | `400` + `bizCode=BAD_JSON` + `请求体格式不正确（JSON 解析失败）`（**不是 500**） |

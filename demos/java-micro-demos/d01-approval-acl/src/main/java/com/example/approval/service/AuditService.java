@@ -24,6 +24,7 @@ public class AuditService {
     }
 
     /** 独立事务提交：专用于 DENIED（越权/非法流转），主事务回滚后仍保留证据 */
+    // #anchor:audit-record
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void record(long userId, String userName, String action, long targetId, String result, String detail) {
         insertRow(userId, userName, action, targetId, result, detail);
@@ -42,5 +43,6 @@ public class AuditService {
         jdbc.update("INSERT INTO audit_log (trace_id, user_id, user_name, action, target_id, result, detail, created_at)"
                         + " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 traceId, userId, userName, action, targetId, result, safeDetail, LocalDateTime.now());
+    // #/anchor:audit-record
     }
 }

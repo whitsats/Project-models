@@ -60,7 +60,7 @@ uv run uvicorn d10_langgraph_agent.app:app --host 127.0.0.1 --port 18090
 ## 同屏代码锚点生成（提交前必跑）
 
 ```bash
-node demos/java-micro-demos/tools/gen-code-anchors.mjs --check    # D3–D9，mismatches=0
+node demos/java-micro-demos/tools/gen-code-anchors.mjs --check    # D1–D7、D9，mismatches=0
 py -3 demos/python-micro-demos/tools/gen_code_anchors.py --check  # D8/D10，mismatches=0
 ```
 

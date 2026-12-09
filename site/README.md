@@ -1,6 +1,6 @@
 # site — 轻量网页文档站（零依赖构建 + 离线原生渲染 Mermaid）
 
-本目录将仓库中的 **20 课授课总表、公共术语小抄、Gate 1 冻结清单以及全部 17 篇讲义（`M0–M16`，共 20 课，49 张 Mermaid 图）** 编译为可直接本机打开的轻量静态网页文档站（总计 20 篇页面），**不改动任何源 Markdown 文件**。
+本目录将仓库中的 **20 课授课总表、公共术语小抄、Gate 1 冻结清单以及全部 17 篇讲义（`M0–M16`，共 20 课，60 张 Mermaid 图）** 编译为可直接本机打开的轻量静态网页文档站（总计 20 篇页面），**不改动任何源 Markdown 文件**。
 
 ## 1. 一键构建与本机预览
 
@@ -14,16 +14,14 @@ node site/serve.mjs
 ```
 
 - 也可直接双击打开 `site/dist/index.html`（静态数据内联到 `data.js`，支持 `file://` 直接阅读）。
+- **当前构建口径（2026-12-09）**：20 页 / **60 张 Mermaid 图**，`offlineMermaid=bundled`（仓库随附引擎，断网可构建可取图）。改动任意讲义 Markdown 后重跑一次 `node site/build.mjs` 即可。
 - 功能：直接按 **20 课（总纲 / Java 后端 / AI 与 Agent / 上线与面试）** 组织侧边栏导航（不按周）、全站实时搜索（`Ctrl+K`）、Mermaid 原生明暗主题渲染与弹窗放大投屏、代码块一键复制、移动端 414px 抽屉导航（0 横向溢出）。
 
 ## 2. 离线 Mermaid 引擎说明
 
-`node site/build.mjs` 会按顺序自动探测本机已缓存的 `mermaid.min.js` 并拷贝至 `site/dist/vendor/mermaid.min.js`（已加入 `.gitignore`，不污染 Git）：
-1. `site/vendor/mermaid.min.js`（手动放置优先）
-2. `site/node_modules/mermaid/dist/mermaid.min.js`
-3. 本机 `npm` / `npx` 缓存中的 `@mermaid-js/mermaid-cli` 附带引擎（如跑过 `npx -y @mermaid-js/mermaid-cli@11.4.2` 即可自动命中）
+仓库的 `site/vendor/` 随附 npm `mermaid@11.17.2` 的 `dist/mermaid.min.js` 和 [MIT 许可证](./vendor/mermaid.LICENSE)。`node site/build.mjs` 将两份文件复制到 `site/dist/vendor/`，整个过程可以断网执行，也无需预先准备 npm 缓存。
 
-若本机无任何本地缓存，构建后的页面会自动回退到 `jsdelivr` CDN；完全无网环境只需把一份 `mermaid.min.js` 放到 `site/vendor/mermaid.min.js` 后重新运行 `node site/build.mjs`。
+给学生分发时，请打包整个 `site/dist/`。解压后双击 `index.html`，即可离线看讲义、搜索和放大图解。
 
 ## 3. 可选：用 `pandoc` 导出单讲打印版 / Word
 

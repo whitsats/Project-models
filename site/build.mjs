@@ -2,10 +2,9 @@
 /**
  * 轻量网页文档站构建脚本（零外部依赖，Node 20+ / 24+ 直接运行）
  * - 输入：仓库内唯一数据源 Markdown（20 篇：3 篇总览速查 + M0–M16 共 17 篇讲义，覆 20 课）
- * - 输出：site/dist/（index.html / style.css / app.js / data.js + 自动探测拷贝的 vendor/mermaid.min.js）
+ * - 输出：site/dist/（静态页面、讲义数据及随仓库提供的 Mermaid 引擎）
  */
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -359,33 +358,7 @@ function parseMarkdown(md, sourceFile) {
   return { title, html, toc, plain, mermaidCount };
 }
 
-function findLocalMermaid() {
-  const candidates = [
-    path.join(SITE_DIR, 'vendor', 'mermaid.min.js'),
-    path.join(SITE_DIR, 'node_modules', 'mermaid', 'dist', 'mermaid.min.js'),
-  ];
-  for (const c of candidates) {
-    if (fs.existsSync(c)) return c;
-  }
-  const cacheRoots = [
-    process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'npm-cache', '_npx') : '',
-    path.join(os.homedir(), '.npm', '_npx'),
-  ].filter(Boolean);
-  for (const root of cacheRoots) {
-    if (!fs.existsSync(root)) continue;
-    for (const entry of fs.readdirSync(root)) {
-      const p = path.join(root, entry, 'node_modules', 'mermaid', 'dist', 'mermaid.min.js');
-      if (fs.existsSync(p)) return p;
-    }
-  }
-  return null;
-}
-
-function buildHtml(hasLocalMermaid) {
-  const mermaidTag = hasLocalMermaid
-    ? '<script src="vendor/mermaid.min.js"></script>'
-    : '<script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.2/dist/mermaid.min.js"></script>';
-
+function buildHtml() {
   return `<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -440,7 +413,7 @@ function buildHtml(hasLocalMermaid) {
     </div>
   </div>
 
-  ${mermaidTag}
+  <script src="vendor/mermaid.min.js"></script>
   <script src="data.js"></script>
   <script src="app.js"></script>
 </body>
@@ -449,8 +422,13 @@ function buildHtml(hasLocalMermaid) {
 }
 
 function main() {
-  fs.rmSync(DIST_DIR, { recursive: true, force: true });
-  fs.mkdirSync(DIST_DIR, { recursive: true });
+  const vendor = path.join(SITE_DIR, 'vendor');
+  const vendorFiles = ['mermaid.min.js', 'mermaid.LICENSE'];
+  for (const file of vendorFiles) {
+    if (!fs.existsSync(path.join(vendor, file))) {
+      throw new Error(`缺少离线构建文件 site/vendor/${file}，请从仓库恢复后重试。`);
+    }
+  }
 
   const docs = [];
   const byId = {};
@@ -481,25 +459,23 @@ function main() {
     byId[item.id] = item;
   }
 
-  let hasLocalMermaid = false;
-  const localMermaid = findLocalMermaid();
-  if (localMermaid) {
-    fs.mkdirSync(path.join(DIST_DIR, 'vendor'), { recursive: true });
-    fs.copyFileSync(localMermaid, path.join(DIST_DIR, 'vendor', 'mermaid.min.js'));
-    hasLocalMermaid = true;
+  fs.rmSync(DIST_DIR, { recursive: true, force: true });
+  const distVendor = path.join(DIST_DIR, 'vendor');
+  fs.mkdirSync(distVendor, { recursive: true });
+  for (const file of vendorFiles) {
+    fs.copyFileSync(path.join(vendor, file), path.join(distVendor, file));
   }
 
   fs.copyFileSync(path.join(SITE_DIR, 'style.css'), path.join(DIST_DIR, 'style.css'));
   fs.copyFileSync(path.join(SITE_DIR, 'app.js'), path.join(DIST_DIR, 'app.js'));
-  fs.writeFileSync(path.join(DIST_DIR, 'index.html'), buildHtml(hasLocalMermaid), 'utf8');
+  fs.writeFileSync(path.join(DIST_DIR, 'index.html'), buildHtml(), 'utf8');
 
   const payload = JSON.stringify({ groups: GROUPS, docs, byId })
     .replace(/<\/script/gi, '<\\/script');
   fs.writeFileSync(path.join(DIST_DIR, 'data.js'), `window.SITE_DATA = ${payload};\n`, 'utf8');
 
   console.log(
-    `BUILT site/dist: ${docs.length} pages, ${totalMermaid} Mermaid diagrams, ` +
-    `offlineMermaid=${hasLocalMermaid ? 'bundled' : 'cdn-fallback'}`
+    `BUILT site/dist: ${docs.length} pages, ${totalMermaid} Mermaid diagrams, offlineMermaid=bundled`
   );
 }
 

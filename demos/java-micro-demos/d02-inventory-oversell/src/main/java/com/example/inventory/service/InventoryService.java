@@ -26,6 +26,7 @@ public class InventoryService {
     public enum Result { SUCCESS, SOLD_OUT }
 
     /** Redis 预扣：Lua 把「读-判-扣」合成一个原子动作，避免并发下判断与扣减被撕开 */
+    // #anchor:redis-lua
     private static final String LUA_PREDUCT = """
             local stock = tonumber(redis.call('get', KEYS[1]))
             if stock and stock > 0 then
@@ -34,6 +35,7 @@ public class InventoryService {
             end
             return 0
             """;
+    // #/anchor:redis-lua
 
     private static final DefaultRedisScript<Long> PREDUCT_SCRIPT =
             new DefaultRedisScript<>(LUA_PREDUCT, Long.class);
@@ -56,6 +58,7 @@ public class InventoryService {
     // ------------------------------------------------------------------
     // 模式一：无锁「先查后改」—— 不是错误写法，而是订单链路的真实事故形态
     // ------------------------------------------------------------------
+    // #anchor:deduct-naive
     public Result deductNaive() {
         Integer qty = jdbc.queryForObject("SELECT qty FROM stock WHERE id = ?", Integer.class, skuId);
         if (qty == null || qty <= 0) {
@@ -66,20 +69,24 @@ public class InventoryService {
         jdbc.update("UPDATE stock SET qty = ? WHERE id = ?", qty - 1, skuId);
         return Result.SUCCESS;
     }
+    // #/anchor:deduct-naive
 
     // ------------------------------------------------------------------
     // 模式二：数据库条件更新 —— 把「判断」写进 WHERE，由行锁保证原子
     // ------------------------------------------------------------------
+    // #anchor:deduct-condition
     public Result deductByCondition() {
         dbWriteCount.incrementAndGet();
         int rows = jdbc.update(
                 "UPDATE stock SET qty = qty - 1, version = version + 1 WHERE id = ? AND qty > 0", skuId);
         return rows == 1 ? Result.SUCCESS : Result.SOLD_OUT;
     }
+    // #/anchor:deduct-condition
 
     // ------------------------------------------------------------------
     // 模式三：Redis 预扣 —— 漏斗前移到缓存，DB 只承接少量成功流量
     // ------------------------------------------------------------------
+    // #anchor:deduct-redis
     public Result deductByRedis() {
         Long ok;
         try {
@@ -98,6 +105,7 @@ public class InventoryService {
                 "UPDATE stock SET qty = qty - 1, version = version + 1 WHERE id = ? AND qty > 0", skuId);
         return rows == 1 ? Result.SUCCESS : Result.SOLD_OUT;
     }
+    // #/anchor:deduct-redis
 
     /** 每次压测前把库存、DB 写计数与缓存重置到初始值，保证三次对比在同一基准上 */
     public void reset(int stock) {

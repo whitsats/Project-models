@@ -176,6 +176,38 @@ sequenceDiagram
 
 ---
 
+### 2.4 订单、库存与支付记录：三张表怎么连（数据建模）
+
+状态机管“怎么变”，但先得说清“变的是哪张表”。订单主线最少要三张表，每张表有三种“键”，用途完全不同：
+
+```mermaid
+flowchart LR
+    O["order 订单<br/>PK id · UK order_no<br/>status / buyer_id / amount"]
+    I["order_item 订单明细<br/>PK id · UK (order_no, sku)<br/>qty"]
+    P["payment_record 支付流水<br/>PK id · UK pay_no · UK channel_txn_no<br/>order_no / status / amount"]
+    O -->|"1 : N，按 order_no"| I
+    O -->|"1 : N，按 order_no"| P
+    O -.->|"状态只能按转移表变"| S["CREATED → PAID → SHIPPED → DONE"]
+```
+
+| 表 | 主键（PK） | 业务唯一键（UK） | 为什么需要这个唯一键 | 并发与一致靠什么 |
+| --- | --- | --- | --- | --- |
+| `order` | `id` | `order_no` | 对外单号、幂等键、对账键都用它 | `UPDATE ... WHERE id=? AND status=旧状态` |
+| `order_item` | `id` | `(order_no, sku)` | 同一单同一 SKU 只能有一行，防重复插入 | 唯一键直接拒绝重复行 |
+| `payment_record` | `id` | `pay_no` + `channel_txn_no` | 我方流水号与渠道流水号各自只能出现一次 | 唯一键 + 状态条件更新 |
+
+**三个概念分清（面试常考）：**
+
+- **主键**：数据库内部定位一行用，通常是自增或雪花 ID。它稳定、不对外，也不带业务含义。
+- **业务唯一键**：业务上“只能有一个”的号（订单号、支付流水号、渠道交易号）。**幂等和去重都落在它上面**（`M5` 的唯一索引就是这个）。
+- **状态字段**：不是键，但它决定“能不能改”。改状态必须带旧状态条件，否则两个请求会互相覆盖（本节 §2.3）。
+
+> 两条建模红线：① **金额用整数分存储**，不要用浮点累加；② **订单号不要当主键**——它对外可见、可能换规则，后期分片也麻烦，用内部 `id` 做主键、`order_no` 做唯一键最稳。
+
+> 实测与推演：`D1` 演示的是审批单的状态机与越权拦截；本节的订单三表是**数据建模图解**，与 `M5` 的幂等键、`M7` 的查询/导出共用同一套“单号 + 唯一键 + 状态”逻辑。
+
+---
+
 ## 3. 技术选型逻辑（为什么选它，不选别的）
 
 | 方案 | 在本链路里的职责 | 为什么选它 / 为什么不能更简单 |
@@ -207,7 +239,7 @@ sequenceDiagram
 ### 关键代码/配置片段（仅作落地锚点，不讲语法细节）
 
 ```java
-// ① 文件：demos/java-micro-demos/d01-approval-acl/src/main/java/com/example/approval/service/TicketStateMachine.java · L19–L25
+// ① 文件：demos/java-micro-demos/d01-approval-acl/src/main/java/com/example/approval/service/TicketStateMachine.java · L20–L26
 // 状态机的全部秘密：合法流转只写在这一张表里，图 = 表
 public record Transition(String event, String from, String to) {}
 
@@ -216,18 +248,18 @@ private static final List<Transition> TABLE = List.of(
         new Transition("REJECT", PENDING, REJECTED)     // 待审 --驳回(REJECT)--> 已驳回（已通过/已驳回没有出边 = 终态）
 );
 
-// ② 文件：同上 · L31–L35   查表判断：业务代码只调它，不写 if/else
+// ② 文件：同上 · L34–L38   查表判断：业务代码只调它，不写 if/else
 public boolean canTransit(String event, String from, String to) {
     return TABLE.stream().anyMatch(t ->
             t.event().equals(event) && t.from().equals(from) && t.to().equals(to));
 }
 
-// ③ 文件：同上 · L45–L48   终态判断也来自同一张表，保证前后端口径一致
+// ③ 文件：同上 · L50–L53   终态判断也来自同一张表，保证前后端口径一致
 public boolean isTerminal(String status) {
     return TABLE.stream().noneMatch(t -> t.from().equals(status));
 }
 
-// ④ 文件：.../service/ApprovalService.java · L101–L114
+// ④ 文件：.../service/ApprovalService.java · L104–L117
 // 逻辑上允许（状态机按 APPROVE/REJECT 事件查表）+ 这一刻还允许（条件更新）——两道关卡缺一不可
 if (!stateMachine.canTransit(event, ticket.status(), to)) {
     recordAudit(operator, event, id, "DENIED", "非法流转 " + ticket.status() + " → " + to);
@@ -360,7 +392,7 @@ if (rows == 0) {
 
 - [x] 以「逻辑」为主线，T1/T2 讲透，T3 源码不展开并附收口话术
 - [x] 开篇 §0 给出技术栈白话版（状态机 / 转移表 / 终态 / 条件更新 / 超时 / BPMN 各是干啥）与 12 词术语表，并在 §2/§3/§4/§5 首次出现处就近注解
-- [x] 含状态图（§2.1）+ 重复提交时序（§2.2）+ 并发双人时序（§2.3）
+- [x] 含状态图（§2.1）+ 重复提交时序（§2.2）+ 并发双人时序（§2.3）+ 订单/明细/支付三表建模图与主键/业务唯一键对照（§2.4）
 - [x] 给出 5 个跨行业换皮场景，并解释「为什么不用更简单的方案」与「什么时候才该上 BPMN」（§3）
 - [x] 关联微 Demo `D1`，写明演示步骤、命令行版与实测 409 结果（§4、§6）
 - [x] 含简历稳妥写法、1~2 分钟口述提纲、L1/L2/L3 三层追问与防穿帮收口（§7）

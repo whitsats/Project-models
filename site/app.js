@@ -126,7 +126,7 @@
       cards.forEach(card => {
         const stage = card.querySelector('.mermaid-stage');
         const src = card.querySelector('.mermaid-src')?.textContent || '';
-        const box = el('div', 'mermaid-err', '未加载到 mermaid.min.js（离线请运行 node site/build.mjs 拷贝本地引擎）。源码：\n\n' + src);
+        const box = el('div', 'mermaid-err', 'Mermaid 引擎未加载。请检查是否完整保留了解压后的站点目录，或从仓库重新构建。图解源码：\n\n' + src);
         stage.replaceChildren(box);
       });
       state.mermaidErrors = cards.length;

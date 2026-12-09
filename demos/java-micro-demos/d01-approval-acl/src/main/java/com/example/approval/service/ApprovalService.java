@@ -63,6 +63,7 @@ public class ApprovalService {
         this.auditService = auditService;
     }
 
+    // #anchor:scope-list
     /** 单据列表：同一张表，三个角色看到三份不同数据——因为过滤条件被拼进了 SQL 的 WHERE */
     public List<TicketVO> list(UserAccount viewer) {
         PermissionService.ScopeFilter scope = permission.scopeFilter(viewer);
@@ -70,6 +71,7 @@ public class ApprovalService {
                 + " WHERE " + scope.sql() + " ORDER BY t.id";
         // 行级权限必须在数据库里生效：若改成「查全量再 Java 里 filter」，漏一个分支就是全量泄露
         return jdbc.query(sql, voMapper(viewer), scope.params().toArray());
+    // #/anchor:scope-list
     }
 
     /**
@@ -88,6 +90,7 @@ public class ApprovalService {
                 id, event, ticket.status(), to, operator.name());
 
         // 第 2 层 RBAC：角色有没有「审批」这个功能权限（普通员工根本没有）
+    // #anchor:approve-guards
         if (!permission.hasFunction(operator, "ticket:approve")) {
             recordAudit(operator, event, id, "DENIED",
                     "角色【" + operator.roleText() + "】无 ticket:approve 功能权限");
@@ -116,6 +119,7 @@ public class ApprovalService {
         // 成功留痕与业务 UPDATE 同事务提交：若提交失败整体回滚，绝不留下「假成功」幽灵审计
         auditService.recordInCurrentTx(operator.id(), operator.name(), event, id, "SUCCESS",
                 stateMachine.text(ticket.status()) + " → " + stateMachine.text(to) + "；审批意见：" + reason);
+    // #/anchor:approve-guards
         log.info("审批完成 ticket={} {} -> {} 操作人={}", id, ticket.status(), to, operator.name());
         return list(operator).stream().filter(v -> v.id() == id).findFirst().orElseThrow();
     }

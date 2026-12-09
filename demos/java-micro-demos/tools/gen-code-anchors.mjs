@@ -1,12 +1,12 @@
 /**
- * 同屏关键代码锚点生成器（D3/D4/D5 共用）
+ * Java 微 Demo 同屏关键代码锚点生成器
  *
  * 为什么要脚本生成：面板里的行号必须等于源码真实行号，手抄一定会漂。
  * 做法：源码里用 // #anchor:xxx 与 // #/anchor:xxx 包住要害代码块，
  *       本脚本读取块内每一行原文 + 起始行号，再配上一行一句的大白话注释，输出 code-anchors.js。
  *
  * 用法：
- *   node demos/java-micro-demos/tools/gen-code-anchors.mjs            # 生成三个 Demo 的面板
+ *   node demos/java-micro-demos/tools/gen-code-anchors.mjs            # 生成 Java Demo 的面板
  *   node demos/java-micro-demos/tools/gen-code-anchors.mjs --check     # 只校验：面板与源码逐字一致
  *   node demos/java-micro-demos/tools/gen-code-anchors.mjs --dump d03  # 打印锚点块，便于补注释
  */
@@ -16,8 +16,334 @@ import process from 'node:process';
 
 const ROOT = path.resolve('demos/java-micro-demos');
 
-/** 每个 Tab 的逐行注释：notes 数量必须与源码锚点块行数完全相等，否则生成失败 */
+// notes 与源码逐行对应，null 表示此行无需在面板展示。
 const DEMOS = {
+  "d01-approval-acl": {
+    pkg: "src/main/java/com/example/approval",
+    out: "src/main/resources/static/code-anchors.js",
+    tabs: [
+      {
+        id: "layered",
+        title: "① 工程分层",
+        note: "Controller 接请求、识别当前用户，再调用服务层。返回的是单据展示对象 TicketVO，内部字段留在服务层。",
+        file: "web/ApprovalController.java",
+        anchor: "tickets-list",
+        notes: [
+          "// 读接口和写接口走同一套分层，不要只给写接口分层",
+          "// 声明访问列表的 HTTP 路由",
+          "// 返回 VO 而不是 Entity：字段边界就是安全边界",
+          "// ① 认证：认不出人 → 401，后面两层根本走不到",
+          "// ②③ 交给 service：SQL 过滤、状态机、留痕都在这一层背后",
+          "",
+        ],
+        hl: { 0: "ok", 1: "ok", 2: "ok", 3: "ok", 4: "ok" },
+      },
+      {
+        id: "rbac",
+        title: "② 认证与 RBAC",
+        note: "认证先确认用户身份。缺凭证、格式非法或查无此人都返回 401。RBAC 再查角色有没有审批功能权限，审批范围由后面的行级检查决定。",
+        sections: [
+          {
+            file: "service/PermissionService.java",
+            anchor: "authenticate",
+            notes: [
+              "// 认证的产出是一个「用户对象」，不是一句 boolean",
+              "// 真实项目这里解析 JWT / Session，绝不能信前端传的角色",
+              "// 没带凭证 = 未登录",
+              "// 401：先证明你是谁，再谈你能干什么",
+              null,
+              null,
+              null,
+              "// 先做类型校验：非法字符串必须拦成 401，绝不能透传给 SQL 报 500",
+              null,
+              "// 坏凭证归调用方问题（401），不该算服务端故障",
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              "// 带了凭证但查不到人（过期 / 伪造）",
+              null,
+              null,
+              "// 认证通过：拿到 id / 角色 / 部门，后两层全靠这三个字段",
+            ],
+            hl: { 3: "bad", 7: "bad", 9: "bad", 19: "ok" },
+          },
+          {
+            file: "service/PermissionService.java",
+            anchor: "rbac",
+            label: "角色功能权限",
+            notes: [
+              "// 关键点：RBAC 不关心数据，只关心动作",
+              "// 权限点形如 ticket:approve，由「角色-权限」表决定",
+              "// 普通员工不在 ticket:approve 的集合里 → 403 ROLE_DENIED",
+            ],
+            hl: { 2: "ok" },
+          },
+        ],
+      },
+      {
+        id: "scope",
+        title: "③ 行级权限",
+        note: "行级权限只有一句话：把它翻译成 SQL 的 WHERE，让数据库只返回这个角色能看的行。同时遵守最小权限原则（fail-closed）：未知角色默认走 1 = 0 拒绝，绝不能 default 放行全公司。",
+        sections: [
+          {
+            file: "service/ApprovalService.java",
+            anchor: "scope-list",
+            notes: [
+              "// 注意：不是三套 SQL，是一套 SQL + 三种过滤口径",
+              "// viewer 决定「看得到哪些行」",
+              "// 拿到「SQL 片段 + 绑定参数」，参数化防止注入",
+              null,
+              "// 过滤条件进了 WHERE：数据库层就看不到越权行",
+              null,
+              "// 返回的 VO 里 canApprove 已经算好，前端只负责渲染",
+            ],
+            hl: { 2: "ok", 4: "ok" },
+          },
+          {
+            file: "service/PermissionService.java",
+            anchor: "scope-filter",
+            label: "行过滤条件",
+            notes: [
+              "// 三种角色显式枚举 + 未知角色默认拒绝",
+              null,
+              "// 员工：只看提交人是自己的单（t. 是表别名，避免和用户表同名列撞车）",
+              "// 主管：只看本部门（跨部门就查不出来）",
+              "// 财务：显式声明全公司可见，绝不靠 default 顺带放行",
+              "// Fail-Closed 兜底：新增角色或脏数据默认零可见，防止全库泄露",
+            ],
+            hl: { 2: "ok", 3: "ok", 5: "bad" },
+          },
+        ],
+      },
+      {
+        id: "machine",
+        title: "④ 状态机",
+        note: "转移表列出允许的事件、起点和终点。查表决定这次操作能否执行。已通过和已驳回没有出边，重复点审批会收到 409。",
+        sections: [
+          {
+            file: "service/TicketStateMachine.java",
+            anchor: "transition-table",
+            notes: [
+              "// 业务规则写成数据，而不是写成 if/else 散落在各处",
+              "// 一条流转 = 事件 + 起点 + 终点",
+              null,
+              null,
+              "// 调整现有动作的合法流转只改这张表；新增独立动作（如撤回）仍需补入口与权限点",
+              "// 待审批 --通过--> 已通过",
+              "// 待审批 --驳回(REJECT)--> 已驳回（注意：已通过/已驳回没有出边 = 终态）",
+            ],
+            hl: { 4: "ok", 5: "ok", 6: "ok" },
+          },
+          {
+            file: "service/TicketStateMachine.java",
+            anchor: "check-transition",
+            label: "查表判断",
+            notes: [
+              null,
+              "// 唯一的判断入口，业务代码只调它",
+              "// 查表命中 = 合法；没命中 = 非法流转（409）",
+              "// 事件、旧状态和目标状态都要与同一条规则匹配",
+              "// 查表结束，交给业务层决定继续审批还是拒绝",
+            ],
+            hl: { 2: "ok", 3: "ok" },
+          },
+          {
+            file: "service/TicketStateMachine.java",
+            anchor: "terminal-state",
+            label: "终态判断",
+            notes: [
+              null,
+              "// 终态判断也来自同一张表，保证前后端口径一致",
+              "// 没有任何出边 = 终态，进来就出不去",
+              null,
+            ],
+            hl: { 2: "ok" },
+          },
+        ],
+      },
+      {
+        id: "guard",
+        title: "⑤ 审批闸门",
+        note: "按角色功能、数据范围、状态机、条件更新四步拦截。拒绝审计独立提交，主事务失败也会留痕。成功审计随主事务提交。",
+        file: "service/ApprovalService.java",
+        anchor: "approve-guards",
+        notes: [
+          "// 关卡②RBAC：角色没有审批功能权限（员工点审批走到这）",
+          "// 拒绝留痕走 REQUIRES_NEW 独立事务：主事务抛异常回滚也不丢证据",
+          null,
+          "// 403 ROLE_DENIED → 由全局异常处理器统一翻译",
+          null,
+          null,
+          "// 关卡③行级：有审批权限，但这张单不在你的数据范围里",
+          null,
+          "// 403 SCOPE_DENIED → 主管点跨部门单就是走这条",
+          null,
+          null,
+          "// 关卡④状态机：按 APPROVE/REJECT 事件查表，终态再点直接 409",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "// 兜底：把旧状态写进 WHERE，并发下只有一个人能改成功",
+          "// 影响行数 1 = 我抢到了；0 = 别人抢先处理了",
+          "// 重复提交 / 并发审批的最后一道兜底",
+          null,
+          "// 409：状态已被改，别让用户以为是自己操作失败",
+          null,
+          null,
+          null,
+          "// 成功留痕必须随主事务同提交：业务回滚绝不能留假成功审计",
+          "// 存中文文案，审计表给业务和审计同事看，不存枚举值",
+        ],
+        hl: { 0: "bad", 3: "bad", 6: "bad", 8: "bad", 11: "ok", 18: "ok", 26: "ok" },
+      },
+      {
+        id: "audit",
+        title: "⑥ 留痕与链路号",
+        note: "审计记录谁在何时对哪一张单做了什么、结果如何，并用 traceId 串起日志。拒绝记录独立提交，成功记录与业务更新一同提交。",
+        sections: [
+          {
+            file: "service/AuditService.java",
+            anchor: "audit-record",
+            notes: [
+              "// 拒绝留痕（DENIED）专用：主事务回滚了，越权证据仍独立提交",
+              "// 403 / 409 拦截前调它，确保拒绝尝试必落库",
+              null,
+              null,
+              null,
+              null,
+              "// 成功留痕（SUCCESS）与业务 UPDATE 同事务：同成同败，绝不留假成功",
+              null,
+              null,
+              null,
+              null,
+              null,
+              "// 取当前请求的链路号：前端报错 → 搜这个号 → 找到这条审计",
+              null,
+              null,
+              "// 审计表只增不改（append-only），业务表怎么改都抹不掉这条",
+              null,
+              "// 落库，页面每操作一次就刷新一次列表",
+            ],
+            hl: { 0: "ok", 6: "ok", 12: "ok", 17: "ok" },
+          },
+          {
+            file: "web/TraceIdFilter.java",
+            anchor: "trace-id",
+            label: "链路号从哪来",
+            notes: [
+              "// 每个请求一个号，短到人眼能念出来（tr-3f9a1c02）",
+              "// 放进 MDC：日志格式里的 %X{traceId} 自动带上，不用每行手拼",
+              null,
+              "// 回写响应头：前端 / 客服报错时直接念这个号",
+              null,
+              null,
+              null,
+              null,
+              "// finally 里必须清：线程池复用时否则会串号",
+            ],
+            hl: { 1: "ok", 8: "bad" },
+          },
+        ],
+      },
+    ],
+  },
+  "d02-inventory-oversell": {
+    pkg: "src/main/java/com/example/inventory",
+    out: "src/main/resources/static/code-anchors.js",
+    tabs: [
+      {
+        id: "naive",
+        title: "无锁扣减",
+        note: "读到库存后再计算新值并写回，中间有并发窗口。多个线程读到同一个库存，就可能覆盖彼此的扣减，导致成功次数超过可售库存。",
+        file: "service/InventoryService.java",
+        anchor: "deduct-naive",
+        notes: [
+          "// 反面教材：先把库存查出来，再在 Java 内存里判断并写回",
+          "// ① 查库存：并发线程可能同时读到库存 10",
+          "// ② 用刚才读到的库存判断够不够",
+          "//    没货才拦截；但并发下根本拦不住",
+          "",
+          "// ⚠️ 竞态时间窗：真实业务里这里还有校验、算价、组装订单",
+          "// 计一次数据库写请求，和真正卖出几件分别统计",
+          "// ③ 如果几个人都读到 10，他们都会写回 9，彼此覆盖扣减",
+          "// 写回后立即返回成功。多个请求可能重复卖出同一件库存",
+          "",
+        ],
+        hl: { 1: "bad", 2: "bad", 5: "bad", 6: "bad", 7: "bad", 8: "bad" },
+      },
+      {
+        id: "condition",
+        title: "数据库条件更新",
+        note: "库存大于零和扣减在同一条 UPDATE 里完成。100 个请求都发起写库，只有 10 个请求真的改到了库存行。",
+        file: "service/InventoryService.java",
+        anchor: "deduct-condition",
+        notes: [
+          "// 正解一（常规并发）：不先查库，直接让数据库一条 SQL 判并扣",
+          "// 每个请求都尝试写库。即使实际改了零行，也计一次",
+          "// jdbc.update 返回「这次真正改了几行数据」（100 个并发全会打到这里）",
+          "// ✅ 核心：把判断塞进 WHERE qty > 0，InnoDB 行锁保证同一行自动排队",
+          "// ✅ 改了 1 行 = 抢到了；改了 0 行 = 库存已为 0，直接返回售罄",
+          "",
+        ],
+        hl: { 0: "ok", 1: "ok", 2: "ok", 3: "ok", 4: "ok" },
+      },
+      {
+        id: "redis",
+        title: "Redis 预扣",
+        note: "Lua 将读取、检查和扣减合成一个原子操作。售罄请求直接返回。100 人抢 10 件时，预扣仅放行 10 次数据库写请求，落库时仍以条件更新兜底。",
+        sections: [
+          {
+            file: "service/InventoryService.java",
+            anchor: "redis-lua",
+            label: "Redis 内原子预扣",
+            notes: [
+              "// Redis Lua 脚本：整段一次执行完，中间绝不插队（原子性）",
+              "-- ① 从 Redis 内存读当前库存（KEYS[1] = demo:stock:1）",
+              "-- ② 判断库存是否 > 0",
+              "-- 够一件就立即减一件",
+              "-- 返回 1，Java 将该请求放行到数据库",
+              "-- 结束库存充足的分支",
+              "-- 返回 0，表示已售罄",
+              "",
+            ],
+            hl: { 1: "ok", 2: "ok", 3: "ok", 4: "ok", 6: "ok" },
+          },
+          {
+            file: "service/InventoryService.java",
+            anchor: "deduct-redis",
+            label: "放行后条件写库",
+            notes: [
+              null,
+              null,
+              null,
+              "// 执行预扣脚本，返回本次有没有抢到库存",
+              null,
+              null,
+              null,
+              null,
+              null,
+              "// 未抢到库存就进入售罄分支",
+              "// 这里直接返回，售罄流量无需打到数据库",
+              null,
+              null,
+              "// 直到预扣成功才计一次数据库写请求",
+              "// 准备发起数据库条件更新",
+              "// 数据库再检查一次剩余库存，兜底避免扣成负数",
+              "//    按 DB 真实更新行数返回最终结果（生产中落库失败走补偿/对账）",
+              null,
+            ],
+            hl: { 3: "ok", 9: "ok", 10: "ok", 13: "ok", 14: "ok", 15: "ok" },
+          },
+        ],
+      },
+    ],
+  },
   'd03-idempotency-mq': {
     pkg: 'src/main/java/com/example/idem',
     out: 'src/main/resources/static/code-anchors.js',
@@ -1157,9 +1483,9 @@ const DEMOS = {
 function readAnchors(demoDir, pkg, file, anchor) {
   const abs = path.join(ROOT, demoDir, pkg, file);
   const lines = fs.readFileSync(abs, 'utf8').split(/\r?\n/);
-  const start = lines.findIndex((l) => l.includes(`#anchor:${anchor}`));
-  const end = lines.findIndex((l) => l.includes(`#/anchor:${anchor}`));
-  if (start < 0 || end < 0 || end <= start) {
+  const start = lines.findIndex((line) => line.trim() === `// #anchor:${anchor}`);
+  const end = lines.findIndex((line) => line.trim() === `// #/anchor:${anchor}`);
+  if (start < 0 || end <= start + 1) {
     throw new Error(`找不到锚点 ${anchor}（${file}）`);
   }
   return lines.slice(start + 1, end).map((t, i) => ({ n: start + 2 + i, t }));
@@ -1168,23 +1494,29 @@ function readAnchors(demoDir, pkg, file, anchor) {
 function buildDemo(name, cfg) {
   const tabs = {};
   for (const tab of cfg.tabs) {
-    const src = readAnchors(name, cfg.pkg, tab.file, tab.anchor);
-    if (tab.notes.length !== src.length) {
-      throw new Error(
-        `${name} / ${tab.id}: 注释 ${tab.notes.length} 条，源码 ${src.length} 行（L${src[0].n}–L${src[src.length - 1].n}），必须一一对应`
-      );
-    }
-    const lines = src.map((line, i) => ({
-      n: line.n,
-      t: line.t,
-      c: tab.notes[i],
-      hl: tab.hl && tab.hl[i] ? tab.hl[i] : undefined,
-    }));
+    const sections = (tab.sections ?? [tab]).map((section) => {
+      const src = readAnchors(name, cfg.pkg, section.file, section.anchor);
+      const location = `${section.file} · L${src[0].n}–L${src.at(-1).n}`;
+      if (section.notes.length !== src.length) {
+        throw new Error(
+          `${name} / ${tab.id}: 注释 ${section.notes.length} 条，源码 ${src.length} 行（${location}），必须一一对应`
+        );
+      }
+      const lines = src.flatMap((line, i) => section.notes[i] === null ? [] : [{
+        ...line,
+        c: section.notes[i],
+        hl: section.hl?.[i],
+      }]);
+      return { location, label: section.label, lines };
+    });
     tabs[tab.id] = {
       title: tab.title,
-      file: `${tab.file} · L${src[0].n}–L${src[src.length - 1].n}`,
+      file: sections.map((section) => section.location).join(' · '),
       note: tab.note,
-      lines,
+      lines: sections.flatMap((section) => [
+        ...(section.label ? [{ divider: `${section.location} · ${section.label}` }] : []),
+        ...section.lines,
+      ]),
     };
   }
   return `/* 由 tools/gen-code-anchors.mjs 生成，请勿手改：行号与源码逐字对应 */\nwindow.DEMO_CODE = ${JSON.stringify(tabs, null, 2)};\n`;
@@ -1195,20 +1527,17 @@ if (mode === '--dump') {
   const key = Object.keys(DEMOS).find((d) => d.startsWith(process.argv[3] || ''));
   const cfg = DEMOS[key];
   for (const tab of cfg.tabs) {
-    const src = readAnchors(key, cfg.pkg, tab.file, tab.anchor);
-    console.log(`\n=== ${tab.id} · ${tab.file} · L${src[0].n}–L${src[src.length - 1].n} (${src.length} 行) ===`);
-    src.forEach((l, i) => console.log(`${i}\t${l.n}\t${l.t}`));
+    for (const section of tab.sections ?? [tab]) {
+      const src = readAnchors(key, cfg.pkg, section.file, section.anchor);
+      console.log(`\n=== ${tab.id} · ${section.file} · L${src[0].n}–L${src.at(-1).n} (${src.length} 行) ===`);
+      src.forEach((line, i) => console.log(`${i}\t${line.n}\t${line.t}`));
+    }
   }
   process.exit(0);
 }
 
 let failed = 0;
 for (const [name, cfg] of Object.entries(DEMOS)) {
-  const probe = path.join(ROOT, name, cfg.pkg, cfg.tabs[0].file);
-  if (!fs.existsSync(probe)) {
-    console.log(`SKIP ${name}: 源码未就绪`);
-    continue;
-  }
   let content;
   try {
     content = buildDemo(name, cfg);

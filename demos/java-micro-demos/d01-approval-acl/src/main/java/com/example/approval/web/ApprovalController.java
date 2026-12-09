@@ -53,12 +53,14 @@ public class ApprovalController {
         return ApiResult.ok(list);
     }
 
+    // #anchor:tickets-list
     /** 单据列表：① 认证在这里做，②③ 两层校验由 service 决定「看得到哪些行」 */
     @GetMapping("/tickets")
     public ApiResult<List<TicketVO>> tickets(@RequestHeader(value = "X-User-Id", required = false) String userId) {
         UserAccount user = permission.authenticate(userId);
         return ApiResult.ok(approval.list(user));
     }
+    // #/anchor:tickets-list
 
     /** 审批：必须显式传入 decision（APPROVED / REJECTED），不隐式默认通过；越权与非法流转返回 403 / 409 并留痕 */
     @PostMapping("/tickets/{id}/approve")

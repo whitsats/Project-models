@@ -44,9 +44,8 @@ application-local.properties
 scratch/
 *.tmp
 
-# Lightweight docs site build output & vendored runtime
+# Lightweight docs site build output
 site/dist/
-site/vendor/
 
 # Raw scraped JD data (large & contains recruiter/company info; keep README only)
 00-roadmap/raw-jds/*
