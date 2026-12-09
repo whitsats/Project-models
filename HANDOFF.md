@@ -8,7 +8,7 @@
 
 - **当前所处阶段**：**全项目 Step 0–Step 4 已全部交付并收官**——`M0–M16` 共 17 篇讲义（20 课）+ `D1–D10` 共 10 个单场景微 Demo（8 个 Java [JDK 21] + 2 个 Python [Python 3.12]）+ 共享底座 `demos/infra/` + 20 课授课总表 + 零依赖轻量网页文档站 `site/`（20 页；2026-12-09 讲义改写后重建为 **60 张 Mermaid** 离线渲染）。
 - **当前闸门**：**✅ `Gate 4` 已于 2026-12-08 正式通过**，Step 4 最终收官里程碑已提交。
-- **下一棒入口**：20 课改写已落盘，§6.3 的技术问题已回修（§6.4），并已在**当前工作树**上做提交前认证复跑（2026-12-09）：D1 两轮各 27/27、D3 两例对照、`mmdc` 15/15、三条门禁退出 0、离线站 20 页 / 60 图 / 0 错。工作区待用户确认提交。改写范围与验收口径见 [交接文档](./docs/plans/2026-12-09-curriculum-rewrite.md)。
+- **下一棒入口**：20 课改写已提交（`52a4b00`）。提交后又补了一项推演的实跑复现：`M15` §5.2 误删回放补写，用第二个 MySQL 实例跑通 `replay_restore_check.sh`（`28/28`，两轮一致），结果已写回 §5.2.1、§6.1 与本文件。该新增改动**尚未提交**。改写范围与验收口径见 [交接文档](./docs/plans/2026-12-09-curriculum-rewrite.md)。
 - **最后更新时间**：2026-12-09
 
 ---
@@ -89,6 +89,7 @@
 
 | 日期 | 完成内容 | 关键产物 | 验证状态 | 遗留/注意事项 |
 | --- | --- | --- | --- | --- |
+| 2026-12-09 | **补做 `M15` §5.2 误删恢复最小复现（第二个 MySQL 实例）** | `M15` §5.2（新增 §5.2.1 实测小节）、`M15` §6.1 表格、**新增 `demos/infra/scripts/replay_restore_check.sh`**、本文件 | 起 `demos-mysql`（binlog 开）+ 第二个容器 `demos-mysql-restore`（`--skip-log-bin`），`bash demos/infra/scripts/replay_restore_check.sh` → `SUMMARY passed=28/28`、退出码 0，连跑两轮一致。本次运行：备份点 `binlog.000014:158`；误删事务起点 `# at 237`、DELETE 事件 `# at 322`（该事务含 2 条 DELETE）；回放到事务起点后新实例订单 `1,2,3`（订单 2 还在，订单 4 与支付 104 未出现）；**反例**不定位位置、整体回放误删文件 → 订单 2 又被删（`1,3`）；重做恢复后补放 T3 → `1,2,3,4`、支付流水 4 行、金额 100.00；对账行数 `4 = 3 + 1`、金额 `10000 = 8000 + 2000` 分、逐单核对 0 条金额不符、0 条孤立流水。脚本只建 `replay_demo` 库，结束自删，无残留库 | 工作区有新改动**未提交**（HEAD `52a4b00`）。`M15` 的双实例分流 / 被动摘除 / 会话共享 / 滚动发布、§5.1 发布回滚与 RPO/RTO 仍为推演；`M7` 三条路径与 `M5` 导出断点续跑仍为推演 |
 | 2026-12-09 | **提交前对最终工作树认证复跑** | 本文件（只补记录，未改讲义） | 从当前磁盘状态重跑：`mvn -pl d01-approval-acl,d03-idempotency-mq -am package` → `BUILD SUCCESS`；D1 连跑两轮各 `SUMMARY passed=27/27`、退出码 0、两轮输出 `diff` 为空；D3 两例 → `applied=1, retried=1, deadLettered=false` 与 `failed=3, retried=2, deadLettered=true, applied=0`（事件 `RETRY, RETRY, DEAD_LETTER`）；`git diff --check` 0；`verify_v51.py` EXIT=0；`node site/build.mjs` → 20 页 / 60 图；`mmdc 11.4.2` 15/15 退出 0；`check_task_lease.py` 16/16；离线 `file://` 20 页：60/60 SVG、0 横向溢出、0 坏链、0 运行时错、20 个标题齐全、0 路由落空；D9 的 `git status` / `git diff` / `git diff --cached` 均为空 | 工作区**未提交**（HEAD `806c4d5`，`git rev-list --count 806c4d5..HEAD` = 0），提交待用户确认。导出断点续跑、`M7` 三条扩展路径、`M15` 回放补写仍为推演 |
 | 2026-12-09 | **按 §6.2 回修七类项并独立复跑验收** | `M5` §2.4 / §5 / §6、`M7` §2.4 / §6、`M1` §4（改为引用仓库脚本）、`M4` §2.5、`M15` §5.2、`M10` / `M11` 回归题、课表第 2/8 课、`glossary.md`（+4 词条）、`README.md`、`site/README.md`、**新增 `demos/java-micro-demos/d01-approval-acl/scripts/regress_d1.py` 与 `00-roadmap/scripts/check_task_lease.py`**、本文件 | D1 脚本连跑两轮，各 `SUMMARY passed=27/27`、退出码 0，两轮输出 `diff` 为空；逐例覆盖重置、`401`、`403 ROLE_DENIED`、`403 SCOPE_DENIED`、`200`、`409 STATE_ILLEGAL`、坏 JSON `400`、缺 `Content-Type` `415`，并断言主管可见 `[1,2,4]`、财务可见 `[1,2,3,4]` 与审计序列；D3 对照跑两例：1 次失败 → `applied=1, retried=1, deadLettered=false`，3 次投递全失败 → `failed=3, retried=2, deadLettered=true, applied=0`，事件为 `RETRY, RETRY, DEAD_LETTER`；`mmdc 11.4.2` 改动的 15 篇 15/15 退出 0；`check_task_lease.py` → 16/16；`node site/build.mjs` → 20 页 / 60 图；`verify_v51.py` EXIT=0；`git diff --check` 0；离线 `file://` 20 页：60/60 SVG、0 横向溢出、0 坏链、0 运行时错、0 路由落空 | 工作区**未提交**（HEAD 仍 `806c4d5`），等用户看完复验结果再确认。导出断点续跑、`M7` 三条扩展路径、`M15` 回放补写仍为推演；`D9` 零改动（`git status` / `git diff` / 未跟踪文件三处均为空） |
 | 2026-12-09 | **补做两项验收（D2 复跑 + 20 页 414px 逐页复核）** | `HANDOFF.md`（本轮只改本文件） | `demos/infra` Redis `PONG`、容器 `healthy`；`D2` 100 并发 / 10 件跑两轮：无锁 `100/90/100`、条件更新 `10/0/100`、Redis 预扣 `10/0/10`，`failed=0`；无头 Edge 414×896 全站 20 页：`scrollWidth=clientWidth=414`、0 页面溢出、60/60 SVG、0 图错、0 Console/Runtime 报错 | 工作区**未提交**（HEAD 仍为 `806c4d5`）。D9 独立 MCP 握手仍未复测。Redis 容器与 `D2` 进程已退出 |
@@ -111,13 +112,14 @@
 | `D2` | `cd demos/infra && docker compose up -d redis`；`java -jar d02-inventory-oversell.jar`；`curl "http://127.0.0.1:18082/api/run?mode=naive\|condition\|redis&workers=100&stock=10"`，每种模式跑 2 轮 | 100 并发 / 10 件：无锁 `success=100, soldOut=0, oversold=90, dbWrites=100`，终值库存 `9` 与 `6`（丢更新，不是 0）；条件更新 `success=10, soldOut=90, oversold=0, dbWrites=100`，终值 `0`；Redis 预扣 `success=10, soldOut=90, oversold=0, dbWrites=10`，终值 `0`。三模式 `failed=0`，`/api/state` 返回 `redisReady=true`，两轮数字一致 |
 | `D3` | `java -jar d03-idempotency-mq.jar`，curl 下单 / 回调 / 重投 | 同 `idemKey` 下单 3 次 → `created=true/false/false`（只有 1 张单）；同回调键重推 3 次 → `duplicate=false/true/true`；同 `msgId` 投 5 次 → `received=5, applied=1, duplicated=4, applyCount=1`。**2026-12-09 补跑死信路径**：`times=3, failuresBeforeSuccess=3` → `failed=3, retried=2, deadLettered=true, applied=0`，事件为 `RETRY → RETRY → DEAD_LETTER`；同一消息改为 1 次失败 → `failed=1, retried=1, deadLettered=false, applied=1` |
 | `D5` | `java -jar d05-deep-paging-export.jar`，curl `/api/paging` | 第 50,001 页：OFFSET `ms=70`、Keyset `ms=2`；两者同为 `firstId=1000001`、`lastId=1000020` |
+| `M15` 误删恢复 | 起 `demos-mysql` + 第二个实例 `demos-mysql-restore`（`--skip-log-bin`）；`bash demos/infra/scripts/replay_restore_check.sh` | `SUMMARY passed=28/28`、退出码 0，连跑两轮一致。备份点 `binlog.000014:158`；误删事务起点 `# at 237` / DELETE `# at 322`；回放到 237 后新实例 `1,2,3`（订单 2 还在、订单 4 未补）；不定位直接回放误删文件 → 订单 2 又被删（`1,3`）；补放 T3 后 `1,2,3,4`、支付 4 行、金额 100.00；对账 `4 = 3 + 1`、`10000 = 8000 + 2000` 分、0 条金额不符、0 条孤立流水。顺带查明：MySQL 8.4 已移除 `SHOW MASTER STATUS`（改用 `SHOW BINARY LOG STATUS`），`mysql:8.4` 镜像不带 `mysqlbinlog` |
 | `D9` | `java -jar d09-tool-mcp-query.jar`，curl `/api/tool` | `query_order` → `200`；`update_order_amount` → `403 WRITE_BLOCKED`；`delete_order` → `403 TOOL_NOT_ALLOWED`；`orderId` 传数字 → `400 BAD_TOOL_ARGS`（轨迹停在 `SCHEMA`） |
 
 #### B. 讲义推演项（有图、有判据、有验收口径，但本轮没有能观察到它的 Demo）
 
 - `M15`：双实例分流、被动故障摘除（`max_fails` / `fail_timeout`）、会话共享、滚动发布。
 - `M7`：读写分离与复制延迟、冷热迁移与单条回迁、分库分表与跨分片代价。
-- `M15` §5.1 / §5.2：发布回滚、备份恢复（RPO / RTO）。
+- `M15` §5.1：发布回滚与 RPO / RTO 取舍（§5.2 的误删恢复链路已于 2026-12-09 跑通，见 §5.2.1 与 §6.1-A 表）。
 - `M12` §2.4：行级订单隔离五步与有权/无权双分支。五步为：① 服务端从已验证登录态取 `userId`；② LLM 只提供 `orderNo` / `orderId` 等业务参数；③ 服务端注入已验证身份并按角色/部门算可见范围；④ 查询同时约束订单号与访问范围（范围进 `WHERE`）；⑤ 只把授权结果回填给模型。同一个 `orderNo` 画两条分支：在范围内返回 1 行并作答，越界返回 0 行并回“不可见”，复用第 4 课 `D1` 的经验。`D9` 不含登录态与订单归属，**用 `D1` 的 `403 ROLE_DENIED` / `SCOPE_DENIED` 作证，不在 D9 页面上演**。
 - `M5` §2.4：待发积压 vs 队列积压的监控口径；`D3` 的重试与死信是程序模拟，不是真实 broker。
 - `M4` §2.5 / §5-5：事务可见性、连接池与行锁指标；`D2` 只观测扣减结果与 `dbWrites`。
@@ -129,12 +131,12 @@
 3. 初次改写验收只测了 `D9 /api/tool`。独立 MCP 客户端握手已于 §6.2 补测通过。
 4. **推演项不能当实测讲**。若要写进简历，按 `M16` §3.4 的“样板做过 / 生产推演”口径标注。
 5. 若要补证推演：可在本机加一个只读从库或第二实例做最小复现，再补 `M7` / `M15` 的观测值。
-6. **§6.2 回修后本轮已实测的项**：`D1` 用仓库脚本连跑两轮（各 27/27，含重置、坏 JSON、缺 `Content-Type`、单据状态、行级可见性与审计序列），`D3` 两例对照（1 次失败即成功 / 三次投递两次重试入模拟死信）。**仍为推演**：`M5` 导出断点续跑、`M7` 读写分离 / 冷热迁移 / 分库分表与 D5 的执行计划计数、`M15` 误删回放与合法写入补放。不要把这几条写成“实测”。
+6. **§6.2 回修后本轮已实测的项**：`D1` 用仓库脚本连跑两轮（各 27/27，含重置、坏 JSON、缺 `Content-Type`、单据状态、行级可见性与审计序列），`D3` 两例对照（1 次失败即成功 / 三次投递两次重试入模拟死信）。`M15` 误删回放与合法写入补放已于 2026-12-09 用第二个 MySQL 实例跑通（`replay_restore_check.sh`，28/28），不再算推演。**仍为推演**：`M5` 导出断点续跑、`M7` 读写分离 / 冷热迁移 / 分库分表与 D5 的执行计划计数。不要把这几条写成“实测”。
 
 #### D. 本轮实际改动文件（以 `git status --short` 为准）
 
 - **本轮改写（15 个）**：`M0`、`M1`、`M3`、`M4`、`M5`、`M6`、`M7`、`M10`、`M11`、`M12`、`M15`、`M16`、`00-roadmap/teaching-schedule-20lessons.md`、`00-roadmap/glossary.md`、`HANDOFF.md`。
-- **新增脚本（本轮）**：`demos/java-micro-demos/d01-approval-acl/scripts/regress_d1.py`（M1 §4 引用的两轮回归脚本，每轮先重置，27 条断言）；`00-roadmap/scripts/check_task_lease.py`（M5 租约条件与 M7 归档切换的 SQLite 内存样例，16 条断言）。
+- **新增脚本（本轮）**：`demos/java-micro-demos/d01-approval-acl/scripts/regress_d1.py`（M1 §4 引用的两轮回归脚本，每轮先重置，27 条断言）；`00-roadmap/scripts/check_task_lease.py`（M5 租约条件与 M7 归档切换的 SQLite 内存样例，16 条断言）；`demos/infra/scripts/replay_restore_check.sh`（M15 §5.2 误删恢复：两实例 + 备份 + 位置回放 + 补写 + 对账，28 条断言，2026-12-09 补）。
 - **上轮保留回修（非本轮）**：`M2`、`README.md`、`demos/README.md`、`.gitignore`、`d01-approval-acl` 的 6 个 Java 文件与 `index.html`、`d02-inventory-oversell` 的 `InventoryService.java` 与 `index.html`、`tools/gen-code-anchors.mjs`、`site/{README.md,app.js,build.mjs}`，以及未跟踪的 `d01/d02 static/code-anchors.js`、`docs/`、`site/vendor/`。
 - **`D9` 的代码、页面（`index.html`）、配置与同屏锚点零改动**：`git status --short | grep -i d09` 与 `git diff --name-only | grep -i d09` 都为空。
 - **未创建 commit**：`git log --oneline -1` 仍为 `806c4d5`。

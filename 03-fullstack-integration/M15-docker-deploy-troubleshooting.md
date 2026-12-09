@@ -351,6 +351,25 @@ flowchart TB
 - **补回误删到停写之间的合法操作**。先核对原库记录、上游流水和恢复后的状态。能确认依赖和顺序的，按原顺序回放已核验的完整提交事务，并记录已处理事务。若跳过误删后出现关联数据缺失或状态冲突，走业务对账，按订单号、支付流水或业务幂等键补单。例如订单和付款记录属于同一次事务时，应一起核对，防止只有订单恢复了却漏记付款。
 - **恢复后必须核对数据**：只看到“数据库起来了”不算恢复。要核对行数、金额汇总、几笔关键单，**还要专门抽查误删区间之后的新单**，并和支付渠道 / 上游做一次对账。参考 MySQL 时间点恢复 <https://dev.mysql.com/doc/refman/8.4/en/point-in-time-recovery.html>。
 
+#### 5.2.1 本机最小复现（已实测，可重跑）
+
+脚本：`demos/infra/scripts/replay_restore_check.sh`。用两个真 MySQL 实例：源库是 `demos/infra` 的 `demos-mysql`（binlog 开），恢复库是第二个容器 `demos-mysql-restore`（`--skip-log-bin`，只做恢复）。表用订单主线里的 `order_main` 与 `payment_record`。时间线：**备份点 → 合法事务 T1（订单 3 + 支付 103）→ 误删事务 T2（删订单 2 与支付 102）→ 合法事务 T3（订单 4 + 支付 104）→ 停写**。
+
+实测结果（`SUMMARY passed=28/28`、退出码 0，连跑两轮一致）：
+
+| 步骤 | 观测值 |
+| --- | --- |
+| 备份点 | 本次运行 `binlog.000014:158`（`FLUSH BINARY LOGS` + `SHOW BINARY LOG STATUS` 记下） |
+| 定位误删事务 | 从 `mysqlbinlog` 输出取到事务起点 `# at 237`、DELETE 事件 `# at 322`，该事务含 2 条 DELETE |
+| 恢复停在误删之前 | 新实例订单为 `1,2,3`：订单 2 还在，订单 4 未出现，支付 104 未补 |
+| 反例：不定位位置 | 把误删文件整体回放，订单 2 **又被删掉**（`1,3`）——证明“停在事务起点”不能省 |
+| 补放 T3 | 新实例订单变 `1,2,3,4`、支付流水 4 行、金额 100.00 |
+| 对账 | 新实例 = 源库 + 误删 1 行：行数 `4 = 3 + 1`，金额 `10000 = 8000 + 2000` 分；逐单核对 0 条金额不符、0 条孤立流水 |
+
+课堂上要点名两个真坑：① **MySQL 8.4 已删除 `SHOW MASTER STATUS` / `SHOW SLAVE STATUS`**，要改用 `SHOW BINARY LOG STATUS`，照旧语法会直接报 `ERROR 1064`；② `mysql:8.4` 官方镜像**不带 `mysqlbinlog`**，本机复现要用本机 MySQL 自带的那个（脚本按 `MYSQLBINLOG` 环境变量或默认安装路径查找）。脚本为让 `# at` 可读，写入会话设 `binlog_format=STATEMENT`；生产多为 `ROW`，事件位置和停点判据一样，只是 binlog 里看到的是行镜像。
+
+> 边界：这是**单机两实例**的最小复现，验证“备份 + 位置回放 + 补写 + 对账”这条链路本身。生产的多副本、复制延迟、故障切主仍按上面的流程图推演。
+
 ---
 
 ## 6. 配套底座演示指引
@@ -377,6 +396,7 @@ flowchart TB
 | Redis 可用 | `docker exec demos-redis redis-cli ping` | `PONG` |
 | RabbitMQ 可用 | `docker exec demos-rabbitmq rabbitmq-diagnostics -q ping` | `Ping succeeded` |
 | pgvector 可用 | `docker exec demos-pgvector pg_isready -U demo -d demo_rag` | `accepting connections`；扩展 `vector` 已装 |
+| 误删恢复链路（两个 MySQL 实例） | 起 `demos-mysql` + 第二个容器 `demos-mysql-restore`（`--skip-log-bin`），跑 `bash demos/infra/scripts/replay_restore_check.sh` | **2026-12-09 补跑**：`SUMMARY passed=28/28`、退出码 0，连跑两轮一致。备份点回放到误删事务起点 `# at 237` 后新实例为 `1,2,3`；不定位直接回放则订单 2 又被删（`1,3`）；补放 T3 后 `1,2,3,4`、金额 100.00；对账 `4 = 3 + 1`、`10000 = 8000 + 2000` 分，0 条金额不符、0 条孤立流水 |
 
 > **本次实测踩到的真实坑（值得在课堂复述）**：MySQL 的 `init` 脚本**只在数据卷首次创建时执行一次**。本机沿用了几小时前的旧卷，`docker compose up -d` 一切 `healthy`，但库里只有旧脚本建的 3 个库，`demo_approval`/`demo_pay`/`demo_cache`/`demo_report` 都不存在——**“容器 healthy”不等于“业务库就绪”**。
 >
