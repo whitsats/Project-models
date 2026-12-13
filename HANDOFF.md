@@ -8,8 +8,8 @@
 
 - **当前所处阶段**：**全项目 Step 0–Step 4 已全部交付并收官**——`M0–M16` 共 17 篇讲义（20 课）+ `D1–D10` 共 10 个单场景微 Demo（8 个 Java [JDK 21] + 2 个 Python [Python 3.12]）+ 共享底座 `demos/infra/` + 20 课授课总表 + 零依赖轻量网页文档站 `site/`（20 页；2026-12-09 讲义改写后重建为 **60 张 Mermaid** 离线渲染）。
 - **当前闸门**：**✅ `Gate 4` 已于 2026-12-08 正式通过**，Step 4 最终收官里程碑已提交。
-- **下一棒入口**：20 课改写已提交（`52a4b00`）。提交后又补了一项推演的实跑复现：`M15` §5.2 误删回放补写，用第二个 MySQL 实例跑通 `replay_restore_check.sh`（`28/28`，两轮一致），结果已写回 §5.2.1、§6.1 与本文件。该新增改动**尚未提交**。改写范围与验收口径见 [交接文档](./docs/plans/2026-12-09-curriculum-rewrite.md)。
-- **最后更新时间**：2026-12-09
+- **下一棒入口**：全套 20 课讲义改写（`52a4b00`）、`M15 §5.2.1` 双 MySQL 实例误删恢复复现（`2b48381`，`replay_restore_check.sh` 28/28）及收尾口径同步均已提交，工作区干净，可直接用于授课或分发 `site/dist/`。改写范围与验收口径留档见 [交接文档](./docs/plans/2026-12-09-curriculum-rewrite.md)。
+- **最后更新时间**：2026-12-13
 
 ---
 
@@ -61,7 +61,7 @@
 - [x] **按 §6.2 回修并复验（2026-12-09）**：M5 发布确认三条件与任务四态、M7 归档条件删除与三条瓶颈判定、M1 重置+坏 JSON+三核对回归、M4 快照建立时点、M15 回放截止点与合法写入补放、M10/M11 回归题标生产口径，课表/术语表/站点说明同步。实测 D1 脚本连跑两轮各 27/27 且输出 diff 为空、D3 三次投递两次重试入模拟死信、Mermaid 15/15、构建 20 页 / 60 图、离线站 0 溢出 0 坏链。逐项对照见 §6.2，技术边界复验见 §6.3 / §6.4。
 - [x] **独立复验首轮回修（2026-12-09）**。D1 两轮、D3 模拟死信、冻结清单和离线站点通过。§6.3 记录了技术示例中仍需修正的边界。
 - [x] **修正 §6.3 并复验（2026-12-09）**。任务接管和归档条件样例通过，4 张修改图与 20 页离线站点复验通过。详见 §6.4。
-- [ ] **等待用户确认提交**。工作区包含既有回修及本轮讲义修改。提交前先核对 `git status --short` 与暂存范围。
+- [x] **已提交全部改写、实测补证与收尾口径同步（2026-12-09 / 2026-12-13）**：`52a4b00`（20 课改写与离线站）、`2b48381`（`M15 §5.2.1` 双 MySQL 误删恢复 28/28），以及本轮 `HANDOFF.md` 与 `teaching-schedule-20lessons.md` 收尾口径对齐与 `site/dist/` 重建。
 
 ---
 
@@ -89,7 +89,8 @@
 
 | 日期 | 完成内容 | 关键产物 | 验证状态 | 遗留/注意事项 |
 | --- | --- | --- | --- | --- |
-| 2026-12-09 | **补做 `M15` §5.2 误删恢复最小复现（第二个 MySQL 实例）** | `M15` §5.2（新增 §5.2.1 实测小节）、`M15` §6.1 表格、**新增 `demos/infra/scripts/replay_restore_check.sh`**、本文件 | 起 `demos-mysql`（binlog 开）+ 第二个容器 `demos-mysql-restore`（`--skip-log-bin`），`bash demos/infra/scripts/replay_restore_check.sh` → `SUMMARY passed=28/28`、退出码 0，连跑两轮一致。本次运行：备份点 `binlog.000014:158`；误删事务起点 `# at 237`、DELETE 事件 `# at 322`（该事务含 2 条 DELETE）；回放到事务起点后新实例订单 `1,2,3`（订单 2 还在，订单 4 与支付 104 未出现）；**反例**不定位位置、整体回放误删文件 → 订单 2 又被删（`1,3`）；重做恢复后补放 T3 → `1,2,3,4`、支付流水 4 行、金额 100.00；对账行数 `4 = 3 + 1`、金额 `10000 = 8000 + 2000` 分、逐单核对 0 条金额不符、0 条孤立流水。脚本只建 `replay_demo` 库，结束自删，无残留库 | 工作区有新改动**未提交**（HEAD `52a4b00`）。`M15` 的双实例分流 / 被动摘除 / 会话共享 / 滚动发布、§5.1 发布回滚与 RPO/RTO 仍为推演；`M7` 三条路径与 `M5` 导出断点续跑仍为推演 |
+| 2026-12-13 | **收尾口径同步与全项复验** | `HANDOFF.md`、`00-roadmap/teaching-schedule-20lessons.md`（同步第 1/15/19 课最新改写与 `M15 §5.2.1` 实测口径）、重建 `site/dist/` | `verify_v51.py` EXIT=0、`check_task_lease.py` 16/16、10 个 Demo 源码锚点全 0 偏差、`mmdc` 校验课表 1/1 PASS、`node site/build.mjs` → 20 页 / 60 图（0 坏链 / 0 `undefined`）、`git diff --check` 0 | 全部提交收官，工作区干净，可直接授课与分发 `site/dist/` |
+| 2026-12-09 | **补做 `M15` §5.2 误删恢复最小复现（第二个 MySQL 实例，`2b48381`）** | `M15` §5.2（新增 §5.2.1 实测小节）、`M15` §6.1 表格、**新增 `demos/infra/scripts/replay_restore_check.sh`**、本文件 | 起 `demos-mysql`（binlog 开）+ 第二个容器 `demos-mysql-restore`（`--skip-log-bin`），`bash demos/infra/scripts/replay_restore_check.sh` → `SUMMARY passed=28/28`、退出码 0，连跑两轮一致。本次运行：备份点 `binlog.000014:158`；误删事务起点 `# at 237`、DELETE 事件 `# at 322`（该事务含 2 条 DELETE）；回放到事务起点后新实例订单 `1,2,3`（订单 2 还在，订单 4 与支付 104 未出现）；**反例**不定位位置、整体回放误删文件 → 订单 2 又被删（`1,3`）；重做恢复后补放 T3 → `1,2,3,4`、支付流水 4 行、金额 100.00；对账行数 `4 = 3 + 1`、金额 `10000 = 8000 + 2000` 分、逐单核对 0 条金额不符、0 条孤立流水。脚本只建 `replay_demo` 库，结束自删，无残留库 | 已提交 `2b48381`。`M15` 的双实例分流 / 被动摘除 / 会话共享 / 滚动发布、§5.1 发布回滚与 RPO/RTO 仍为推演；`M7` 三条路径与 `M5` 导出断点续跑仍为推演 |
 | 2026-12-09 | **提交前对最终工作树认证复跑** | 本文件（只补记录，未改讲义） | 从当前磁盘状态重跑：`mvn -pl d01-approval-acl,d03-idempotency-mq -am package` → `BUILD SUCCESS`；D1 连跑两轮各 `SUMMARY passed=27/27`、退出码 0、两轮输出 `diff` 为空；D3 两例 → `applied=1, retried=1, deadLettered=false` 与 `failed=3, retried=2, deadLettered=true, applied=0`（事件 `RETRY, RETRY, DEAD_LETTER`）；`git diff --check` 0；`verify_v51.py` EXIT=0；`node site/build.mjs` → 20 页 / 60 图；`mmdc 11.4.2` 15/15 退出 0；`check_task_lease.py` 16/16；离线 `file://` 20 页：60/60 SVG、0 横向溢出、0 坏链、0 运行时错、20 个标题齐全、0 路由落空；D9 的 `git status` / `git diff` / `git diff --cached` 均为空 | 工作区**未提交**（HEAD `806c4d5`，`git rev-list --count 806c4d5..HEAD` = 0），提交待用户确认。导出断点续跑、`M7` 三条扩展路径、`M15` 回放补写仍为推演 |
 | 2026-12-09 | **按 §6.2 回修七类项并独立复跑验收** | `M5` §2.4 / §5 / §6、`M7` §2.4 / §6、`M1` §4（改为引用仓库脚本）、`M4` §2.5、`M15` §5.2、`M10` / `M11` 回归题、课表第 2/8 课、`glossary.md`（+4 词条）、`README.md`、`site/README.md`、**新增 `demos/java-micro-demos/d01-approval-acl/scripts/regress_d1.py` 与 `00-roadmap/scripts/check_task_lease.py`**、本文件 | D1 脚本连跑两轮，各 `SUMMARY passed=27/27`、退出码 0，两轮输出 `diff` 为空；逐例覆盖重置、`401`、`403 ROLE_DENIED`、`403 SCOPE_DENIED`、`200`、`409 STATE_ILLEGAL`、坏 JSON `400`、缺 `Content-Type` `415`，并断言主管可见 `[1,2,4]`、财务可见 `[1,2,3,4]` 与审计序列；D3 对照跑两例：1 次失败 → `applied=1, retried=1, deadLettered=false`，3 次投递全失败 → `failed=3, retried=2, deadLettered=true, applied=0`，事件为 `RETRY, RETRY, DEAD_LETTER`；`mmdc 11.4.2` 改动的 15 篇 15/15 退出 0；`check_task_lease.py` → 16/16；`node site/build.mjs` → 20 页 / 60 图；`verify_v51.py` EXIT=0；`git diff --check` 0；离线 `file://` 20 页：60/60 SVG、0 横向溢出、0 坏链、0 运行时错、0 路由落空 | 工作区**未提交**（HEAD 仍 `806c4d5`），等用户看完复验结果再确认。导出断点续跑、`M7` 三条扩展路径、`M15` 回放补写仍为推演；`D9` 零改动（`git status` / `git diff` / 未跟踪文件三处均为空） |
 | 2026-12-09 | **补做两项验收（D2 复跑 + 20 页 414px 逐页复核）** | `HANDOFF.md`（本轮只改本文件） | `demos/infra` Redis `PONG`、容器 `healthy`；`D2` 100 并发 / 10 件跑两轮：无锁 `100/90/100`、条件更新 `10/0/100`、Redis 预扣 `10/0/10`，`failed=0`；无头 Edge 414×896 全站 20 页：`scrollWidth=clientWidth=414`、0 页面溢出、60/60 SVG、0 图错、0 Console/Runtime 报错 | 工作区**未提交**（HEAD 仍为 `806c4d5`）。D9 独立 MCP 握手仍未复测。Redis 容器与 `D2` 进程已退出 |
