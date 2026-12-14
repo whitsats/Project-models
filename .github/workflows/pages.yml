@@ -1,0 +1,91 @@
+name: pages
+
+# 推送到 master 时构建轻量网页文档站（site/dist/）并发布到 GitHub Pages。
+# 仅在讲义源 Markdown、构建脚本或本工作流变更时触发。
+on:
+  push:
+    branches: [master]
+    paths:
+      - "00-roadmap/teaching-schedule-20lessons.md"
+      - "00-roadmap/glossary.md"
+      - "00-roadmap/00-selection-menu.md"
+      - "00-roadmap/M0-career-map-architecture.md"
+      - "01-java-backend/**"
+      - "02-ai-agent/**"
+      - "03-fullstack-integration/**"
+      - "04-interview-prep/**"
+      - "site/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/configure-pages@v6
+        with:
+          enablement: true
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: 构建轻量静态文档站
+        run: |
+          node site/build.mjs
+          touch site/dist/.nojekyll
+
+      - name: 产物完整性校验
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const required = [
+              "site/dist/index.html",
+              "site/dist/app.js",
+              "site/dist/style.css",
+              "site/dist/data.js",
+              "site/dist/vendor/mermaid.min.js",
+              "site/dist/vendor/mermaid.LICENSE",
+              "site/dist/.nojekyll"
+            ];
+            for (const f of required) {
+              if (!fs.existsSync(f)) throw new Error("Missing build artifact: " + f);
+            }
+            const raw = fs.readFileSync("site/dist/data.js", "utf8");
+            const sandbox = { window: {} };
+            require("node:vm").runInNewContext(raw, sandbox);
+            const docs = sandbox.window.SITE_DATA?.docs || [];
+            if (docs.length !== 20) {
+              throw new Error("Expected 20 docs, got " + docs.length);
+            }
+            for (const d of docs) {
+              if (String(d.html).includes("undefined")) {
+                const m = String(d.html).match(/href="[^"]*undefined[^"]*"/);
+                if (m) throw new Error("Broken undefined link in " + d.id + ": " + m[0]);
+              }
+            }
+            console.log("SITE CHECK OK:", docs.length, "docs");
+          '
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

@@ -1,5 +1,9 @@
 # Project-models：Java + AI 全栈简历项目通用模块讲义库
 
+> - **在线讲义站（学生主入口，免装环境直接读）**：<https://whitsats.github.io/Project-models/>
+> - **离线讲义包（断网双击 `index.html` 可读）**：<https://github.com/whitsats/Project-models/releases/latest>
+> - **学生分发指南与 AI 自学/面试提示词**：[`docs/student-distribution.md`](./docs/student-distribution.md)
+
 ## 项目定位（✅ Gate 1 已于 2026-12-07 正式冻结）
 
 面向**基础薄弱、求职方向为 Java + AI 全栈**的学生，构建一套**共 20 课（`M0–M16`，按模块顺序推进，不按周切分）**的**简历项目通用模块讲义（轻量网页文档站）**，并配套 **10 个小而精、可一键启动的单场景微 Demo（8 个 Java [JDK 21] + 2 个 Python [Python 3.12]）**。
@@ -20,7 +24,8 @@
 | `03-fullstack-integration/` | 全栈部署排错与跨栈串联讲义（`M15`，1 课 / 5%） |
 | `04-interview-prep/` | 简历防穿帮与三层连环追问总包（`M16`，1 课 / 5%） |
 | `demos/` | 共享中间件底座（`infra/`）+ 10 个单场景可启动微 Demo（`D1`–`D10`，端口 `18081`–`18090`） |
-| `site/` | 零依赖轻量网页文档站（构建脚本 + `127.0.0.1:18080` 本地预览，原生离线渲染 20 页与 60 张 Mermaid 图） |
+| `site/` | 零依赖轻量网页文档站（构建脚本 + `127.0.0.1:18080` 本地预览，原生离线渲染 20 页与 60 张 Mermaid 图；推送 `master` 后经 `.github/workflows/pages.yml` 自动发布至 GitHub Pages） |
+| `docs/` | 课程改写归档与[`student-distribution.md`](./docs/student-distribution.md)（学生分发版链接清单、群通知模板与 4 套 AI 学习/实操/面试提示词） |
 | `templates/` | 讲义标准模板（[`module-template.md`](./templates/module-template.md)） |
 
 ## 轻量网页文档站一键构建与预览
