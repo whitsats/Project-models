@@ -44,8 +44,10 @@ application-local.properties
 scratch/
 *.tmp
 
-# Lightweight docs site build output
+# Lightweight docs site & Zensical Pages build outputs
 site/dist/
+site-src/
+site-out/
 
 # Raw scraped JD data (large & contains recruiter/company info; keep README only)
 00-roadmap/raw-jds/*

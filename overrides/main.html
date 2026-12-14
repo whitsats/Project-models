@@ -1,0 +1,13 @@
+{#-
+  模板覆盖：将仓库自带的同源 Mermaid 引擎（assets/vendor/mermaid.min.js）
+  加载在 Zensical bundle.js 之前。
+  原因：Zensical 在 window.mermaid 未定义时会回退到 unpkg.com 动态加载，
+  国内校园网访问 unpkg 常超时；提前同源注入后 Zensical 直接复用 window.mermaid
+  并保留其原生 Material 亮/暗 CSS 变量配色，零外网 CDN 依赖。
+-#}
+{% extends "base.html" %}
+
+{% block scripts %}
+  <script src="{{ 'assets/vendor/mermaid.min.js' | url }}"></script>
+  {{ super() }}
+{% endblock %}

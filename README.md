@@ -24,21 +24,37 @@
 | `03-fullstack-integration/` | 全栈部署排错与跨栈串联讲义（`M15`，1 课 / 5%） |
 | `04-interview-prep/` | 简历防穿帮与三层连环追问总包（`M16`，1 课 / 5%） |
 | `demos/` | 共享中间件底座（`infra/`）+ 10 个单场景可启动微 Demo（`D1`–`D10`，端口 `18081`–`18090`） |
-| `site/` | 零依赖轻量网页文档站（构建脚本 + `127.0.0.1:18080` 本地预览，原生离线渲染 20 页与 60 张 Mermaid 图；推送 `master` 后经 `.github/workflows/pages.yml` 自动发布至 GitHub Pages） |
+| `site/` | 离线单页版讲义站（零依赖构建到 `site/dist/`，供断网压缩包双击 `index.html` 阅读） |
+| `zensical.toml` / `tools/build_site.py` | **GitHub Pages 在线文档站构建栈**（Zensical classic 主题，与 `ai-dev-textbook` / `sdd-course` 同构，同源离线 Mermaid 渲染 22 页 / 60 图，推送 `master` 后经 `.github/workflows/pages.yml` 自动发布） |
 | `docs/` | 课程改写归档与[`student-distribution.md`](./docs/student-distribution.md)（学生分发版链接清单、群通知模板与 4 套 AI 学习/实操/面试提示词） |
 | `templates/` | 讲义标准模板（[`module-template.md`](./templates/module-template.md)） |
 
-## 轻量网页文档站一键构建与预览
+## 网页文档站构建与本地预览
+
+### 1. 在线文档站（Zensical · GitHub Pages 同款）
 
 ```powershell
-# 1. 构建静态站到 site/dist/（内置 Mermaid 引擎，可断网构建并双击 index.html 打开）
+# 1. 从仓库唯一源 Markdown 拼装到 site-src/（零依赖 Python 标准库）
+python tools/build_site.py --self-test
+python tools/build_site.py
+
+# 2. 使用 uvx 隔离运行 Zensical 本地预览或严格构建（若本机清华源拉取 403，可临时指定官方索引）
+$env:UV_DEFAULT_INDEX="https://pypi.org/simple"
+uvx --with-requirements requirements-docs.txt zensical serve
+uvx --with-requirements requirements-docs.txt zensical build --strict --clean
+```
+
+### 2. 离线双击阅读包（零依赖单页 `site/dist/`）
+
+```powershell
+# 构建静态站到 site/dist/（内置 Mermaid 引擎，可断网构建并双击 index.html 打开）
 node site/build.mjs
 
-# 2. 启动本机预览（仅绑定 127.0.0.1:18080，可用 $env:SITE_PORT 改端口）
+# 启动本机预览（仅绑定 127.0.0.1:18080，可用 $env:SITE_PORT 改端口）
 node site/serve.mjs
 ```
 
-详细说明与可选 `pandoc` 打印版导出命令见 [`site/README.md`](./site/README.md)。
+离线包说明与可选 `pandoc` 打印版导出命令见 [`site/README.md`](./site/README.md)。
 
 ## 项目推进状态
 

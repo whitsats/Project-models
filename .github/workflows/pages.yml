@@ -1,7 +1,7 @@
 name: pages
 
-# 推送到 master 时构建轻量网页文档站（site/dist/）并发布到 GitHub Pages。
-# 仅在讲义源 Markdown、构建脚本或本工作流变更时触发。
+# 推送到 master 时使用 Zensical 构建讲义站点（site-out/）并发布到 GitHub Pages。
+# 与 whitsats/ai-dev-textbook、whitsats/sdd-course、whitsats/langgraph-agent-course 同构。
 on:
   push:
     branches: [master]
@@ -14,7 +14,14 @@ on:
       - "02-ai-agent/**"
       - "03-fullstack-integration/**"
       - "04-interview-prep/**"
-      - "site/**"
+      - "demos/README.md"
+      - "docs/student-distribution.md"
+      - "tools/build_site.py"
+      - "zensical.toml"
+      - "requirements-docs.txt"
+      - "overrides/**"
+      - "site-assets/**"
+      - "site/vendor/**"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
@@ -35,50 +42,63 @@ jobs:
         with:
           enablement: true
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
 
-      - name: 构建轻量静态文档站
-        run: |
-          node site/build.mjs
-          touch site/dist/.nojekyll
+      - name: 安装 uv（用于 uvx 隔离运行 Zensical）
+        uses: astral-sh/setup-uv@v10.2.0
 
-      - name: 产物完整性校验
+      - name: 拼装站点源文件（含自检夹具）
         run: |
-          node -e '
-            const fs = require("node:fs");
-            const required = [
-              "site/dist/index.html",
-              "site/dist/app.js",
-              "site/dist/style.css",
-              "site/dist/data.js",
-              "site/dist/vendor/mermaid.min.js",
-              "site/dist/vendor/mermaid.LICENSE",
-              "site/dist/.nojekyll"
-            ];
-            for (const f of required) {
-              if (!fs.existsSync(f)) throw new Error("Missing build artifact: " + f);
-            }
-            const raw = fs.readFileSync("site/dist/data.js", "utf8");
-            const sandbox = { window: {} };
-            require("node:vm").runInNewContext(raw, sandbox);
-            const docs = sandbox.window.SITE_DATA?.docs || [];
-            if (docs.length !== 20) {
-              throw new Error("Expected 20 docs, got " + docs.length);
-            }
-            for (const d of docs) {
-              if (String(d.html).includes("undefined")) {
-                const m = String(d.html).match(/href="[^"]*undefined[^"]*"/);
-                if (m) throw new Error("Broken undefined link in " + d.id + ": " + m[0]);
-              }
-            }
-            console.log("SITE CHECK OK:", docs.length, "docs");
-          '
+          python3 tools/build_site.py --self-test
+          python3 tools/build_site.py
+
+      - name: Zensical 严格模式构建站点
+        run: uvx --with-requirements requirements-docs.txt zensical build --strict --clean
+
+      - name: 产物完整性与同源 Mermaid 门禁
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          out = Path("site-out")
+          required = [
+              "index.html",
+              "student-distribution/index.html",
+              "reference/glossary/index.html",
+              "reference/demos/index.html",
+              "00-roadmap/M0-career-map-architecture/index.html",
+              "04-interview-prep/M16-interview-defense-playbook/index.html",
+              "assets/vendor/mermaid.min.js",
+              "assets/vendor/mermaid.LICENSE",
+              "assets/extra.css",
+          ]
+          for rel in required:
+              p = out / rel
+              if not p.is_file():
+                  raise SystemExit(f"Missing build output: {rel}")
+
+          # 确认所有 Mermaid 围栏已产出且同源脚本在 bundle.js 之前注入
+          mermaid_count = 0
+          for html in out.rglob("*.html"):
+              text = html.read_text(encoding="utf-8")
+              mermaid_count += text.count('class="mermaid"')
+          if mermaid_count != 60:
+              raise SystemExit(f"Expected 60 mermaid blocks, got {mermaid_count}")
+
+          idx_html = (out / "index.html").read_text(encoding="utf-8")
+          m_pos = idx_html.find("assets/vendor/mermaid.min.js")
+          b_pos = idx_html.find("assets/javascripts/bundle.")
+          if m_pos < 0 or b_pos < 0 or m_pos >= b_pos:
+              raise SystemExit("Same-origin mermaid.min.js must load before Zensical bundle.js")
+
+          for forbidden in ("HANDOFF/index.html", "PLAN/index.html", "AGENTS/index.html"):
+              if (out / forbidden).exists():
+                  raise SystemExit(f"Internal file leaked into site-out: {forbidden}")
+
+          print(f"ZENSICAL CHECK OK: required files present, {mermaid_count} mermaid blocks, same-origin mermaid before bundle")
+          PY
 
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: site/dist
+          path: site-out
 
   deploy:
     needs: build

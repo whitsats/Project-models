@@ -1,0 +1,107 @@
+# 课程讲义站点（GitHub Pages）
+#
+# 生成器使用 Zensical（Material for MkDocs 官方继任者），与
+# whitsats/ai-dev-textbook、whitsats/sdd-course、whitsats/langgraph-agent-course 保持一致。
+#
+# docs_dir 指向 site-src/（由 tools/build_site.py 从仓库唯一源 Markdown 拼装生成，不入库）：
+#
+#   python tools/build_site.py
+#   uvx --with-requirements requirements-docs.txt zensical serve
+#   uvx --with-requirements requirements-docs.txt zensical build --strict --clean
+#
+# 注意：docs_dir 不能写成点开头的隐藏目录（如 .site-src），否则 Zensical 会静默产出 0 页。
+
+[project]
+site_name = "Java + AI 全栈简历项目讲义"
+site_description = "面向基础薄弱、求职 Java + AI 全栈学生的 20 课核心模块讲义（60 张 Mermaid 图解）+ 10 个零 API Key 可启动单场景微 Demo"
+site_url = "https://whitsats.github.io/Project-models/"
+repo_url = "https://github.com/whitsats/Project-models"
+repo_name = "whitsats/Project-models"
+docs_dir = "site-src"
+site_dir = "site-out"
+extra_css = ["assets/extra.css"]
+
+nav = [
+  { "20 课授课总表" = "index.md" },
+  { "学生分发与 AI 提示词" = "student-distribution.md" },
+  { "一 · 总纲地图（第 1 课）" = [
+      { "第 1 课 · M0 岗位地图与选型总纲" = "00-roadmap/M0-career-map-architecture.md" },
+  ] },
+  { "二 · Java 后端主线（第 2–10 课）" = [
+      { "第 2 课 · M1 工程底座与分层规范" = "01-java-backend/M1-engineering-foundation.md" },
+      { "第 3–4 课 · M2 鉴权、行级权限与留痕" = "01-java-backend/M2-auth-data-permission.md" },
+      { "第 5 课 · M3 状态转移表与流程流转" = "01-java-backend/M3-state-machine-workflow.md" },
+      { "第 6 课 · M4 库存扣减与并发防超卖" = "01-java-backend/M4-inventory-concurrency.md" },
+      { "第 7–8 课 · M5 幂等、MQ 重投与对账" = "01-java-backend/M5-idempotency-mq-async.md" },
+      { "第 9 课 · M6 Redis 缓存与双写一致性" = "01-java-backend/M6-redis-cache-consistency.md" },
+      { "第 10 课 · M7 SQL 深分页与异步导出" = "01-java-backend/M7-sql-optimization-export.md" },
+  ] },
+  { "三 · AI 与 Agent 主线（第 11–18 课）" = [
+      { "第 11 课 · M8 模型网关、Spring AI 与抽取" = "02-ai-agent/M8-ai-gateway-spring-ai.md" },
+      { "第 12 课 · M9 多轮记忆、控费与 SSE 流式" = "02-ai-agent/M9-memory-context-sse.md" },
+      { "第 13–14 课 · M10 企业 RAG（上）混合检索" = "02-ai-agent/M10-rag-ingestion-hybrid.md" },
+      { "第 15 课 · M11 企业 RAG（下）精排引用与权限" = "02-ai-agent/M11-rag-rerank-citation-acl.md" },
+      { "第 16 课 · M12 工具调用与 MCP 协议" = "02-ai-agent/M12-tool-calling-mcp.md" },
+      { "第 17 课 · M13 Agent 编排与 Python 旁路" = "02-ai-agent/M13-agent-orchestration-python.md" },
+      { "第 18 课 · M14 AI 评测、成本与可观测" = "02-ai-agent/M14-ai-eval-cost-observability.md" },
+  ] },
+  { "四 · 上线排错与面试（第 19–20 课）" = [
+      { "第 19 课 · M15 部署、排错与上线底线" = "03-fullstack-integration/M15-docker-deploy-troubleshooting.md" },
+      { "第 20 课 · M16 简历防穿帮与三层追问" = "04-interview-prep/M16-interview-defense-playbook.md" },
+  ] },
+  { "参考与速查" = [
+      { "公共术语小抄" = "reference/glossary.md" },
+      { "v5.1 冻结清单" = "reference/00-selection-menu.md" },
+      { "10 个微 Demo 启动说明" = "reference/demos.md" },
+  ] },
+]
+
+[project.theme]
+variant = "classic"
+language = "zh"
+custom_dir = "overrides"
+features = [
+  "navigation.tracking",
+  "navigation.top",
+  "navigation.footer",
+  "navigation.instant",
+  "content.code.copy",
+  "content.tooltips",
+  "search.highlight",
+]
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+primary = "indigo"
+toggle.icon = "lucide/sun"
+toggle.name = "切到深色"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+primary = "indigo"
+toggle.icon = "lucide/moon"
+toggle.name = "切到浅色"
+
+[project.markdown_extensions]
+admonition = {}
+attr_list = {}
+def_list = {}
+footnotes = {}
+md_in_html = {}
+tables = {}
+pymdownx.details = {}
+pymdownx.highlight = { anchor_linenums = true, line_spans = "__span", pygments_lang_class = true }
+pymdownx.inlinehilite = {}
+pymdownx.magiclink = {}
+pymdownx.tasklist.custom_checkbox = true
+
+[project.markdown_extensions.toc]
+permalink = true
+slugify = { object = "pymdownx.slugs.slugify", kwds = { case = "lower" } }
+
+[project.markdown_extensions."pymdownx.superfences"]
+custom_fences = [
+  { name = "mermaid", class = "mermaid", format = "pymdownx.superfences.fence_code_format" },
+]

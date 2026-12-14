@@ -13,15 +13,16 @@ const ROOT_DIR = path.resolve(SITE_DIR, '..');
 const DIST_DIR = path.join(SITE_DIR, 'dist');
 
 const GROUPS = [
-  { title: '总览与速查', ids: ['schedule', 'glossary', 'selection'] },
-  { title: '一、总纲（第 1 课）', ids: ['m0'] },
-  { title: '二、Java 后端主线（第 2–10 课）', ids: ['m1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7'] },
-  { title: '三、AI 与 Agent 主线（第 11–18 课）', ids: ['m8', 'm9', 'm10', 'm11', 'm12', 'm13', 'm14'] },
-  { title: '四、上线排错与面试（第 19–20 课）', ids: ['m15', 'm16'] },
+  { title: '总览与速查', tone: 'overview', ids: ['schedule', 'prompts', 'glossary', 'selection'] },
+  { title: '一、总纲（第 1 课）', tone: 'map', ids: ['m0'] },
+  { title: '二、Java 后端主线（第 2–10 课）', tone: 'java', ids: ['m1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7'] },
+  { title: '三、AI 与 Agent 主线（第 11–18 课）', tone: 'ai', ids: ['m8', 'm9', 'm10', 'm11', 'm12', 'm13', 'm14'] },
+  { title: '四、上线排错与面试（第 19–20 课）', tone: 'ops', ids: ['m15', 'm16'] },
 ];
 
 const DOC_SPECS = [
   { id: 'schedule', shortTitle: '20 课授课总表', badge: '总表', demo: '', file: '00-roadmap/teaching-schedule-20lessons.md' },
+  { id: 'prompts', shortTitle: '学生分发与 AI 提示词', badge: '提示词', demo: '', file: 'docs/student-distribution.md' },
   { id: 'glossary', shortTitle: '公共术语小抄', badge: '速查', demo: '', file: '00-roadmap/glossary.md' },
   { id: 'selection', shortTitle: 'v5.1 冻结清单', badge: '基线', demo: '', file: '00-roadmap/00-selection-menu.md' },
 
@@ -137,6 +138,18 @@ function formatInline(raw, sourceFile) {
     return hold(inner);
   });
 
+  // 3.5) Bare http(s) URLs outside code/links
+  s = s.replace(/(https?:\/\/[^\s<>()'"`\]，。；：、）]+)/g, (_, url) => {
+    let clean = url;
+    let trail = '';
+    while (/[.,;:!?]$/.test(clean)) {
+      trail = clean.slice(-1) + trail;
+      clean = clean.slice(0, -1);
+    }
+    if (!clean) return url;
+    return hold(`<a href="${escapeHtml(clean)}" target="_blank" rel="noopener noreferrer">${escapeHtml(clean)}</a>`) + trail;
+  });
+
   // 4) Escape remaining raw HTML characters & apply bold / strike / italic
   s = formatEmphasis(s);
 
@@ -217,17 +230,19 @@ function parseMarkdown(md, sourceFile) {
           const safeSrc = rawCode.replace(/<\/script/gi, '<\\/script');
           out.push(
             `<div class="mermaid-card">` +
-            `<div class="mermaid-head"><span>Mermaid 图解 #${mermaidCount}</span>` +
-            `<div class="mermaid-actions"><button type="button" class="mini-btn" data-zoom="1">放大</button>` +
+            `<div class="mermaid-head"><span class="mermaid-label">架构图解 #${mermaidCount}</span>` +
+            `<div class="mermaid-actions"><button type="button" class="mini-btn" data-zoom="1">放大查看</button>` +
             `<button type="button" class="mini-btn" data-copy-src="1">复制源码</button></div></div>` +
             `<div class="mermaid-stage"></div>` +
             `<script type="text/plain" class="mermaid-src">${safeSrc}</script></div>`
           );
         } else {
+          const safeLang = escapeHtml(lang || 'text');
           out.push(
-            `<div class="code-wrap"><div class="code-head"><span>${escapeHtml(lang || 'text')}</span>` +
+            `<div class="code-wrap" data-lang="${safeLang}"><div class="code-head">` +
+            `<span class="code-lang"><span class="code-dots" aria-hidden="true"><i></i><i></i><i></i></span>${safeLang}</span>` +
             `<button type="button" class="mini-btn" data-copy-code="1">复制</button></div>` +
-            `<pre><code>${escapeHtml(rawCode)}</code></pre></div>`
+            `<pre><code data-lang="${safeLang}">${escapeHtml(rawCode)}</code></pre></div>`
           );
         }
         continue;
@@ -280,7 +295,8 @@ function parseMarkdown(md, sourceFile) {
         const tbody = '<tbody>' + rows.map(r =>
           '<tr>' + headers.map((_, ci) => `<td>${formatInline(r[ci] || '', sourceFile)}</td>`).join('') + '</tr>'
         ).join('') + '</tbody>';
-        out.push(`<div class="table-wrap"><table>${thead}${tbody}</table></div>`);
+        const cls = headers.length >= 5 ? 'table-wrap table-wide' : 'table-wrap';
+        out.push(`<div class="${cls}"><table>${thead}${tbody}</table></div>`);
         continue;
       }
 
@@ -360,29 +376,45 @@ function parseMarkdown(md, sourceFile) {
 
 function buildHtml() {
   return `<!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="light">
 <head>
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
-  <link rel="icon" href="data:,"/>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230F766E'/%3E%3Cpath d='M8 10h16v3H8zm0 5h12v3H8zm0 5h16v3H8z' fill='%23fff'/%3E%3C/svg%3E"/>
   <title>Java + AI 全栈简历项目讲义站（20 课）</title>
   <link rel="stylesheet" href="style.css"/>
 </head>
 <body>
+  <div class="read-progress" id="read-progress" aria-hidden="true"></div>
+
   <header class="topbar">
-    <div class="topbar-left">
-      <button type="button" class="menu-btn" id="btn-menu" aria-label="展开目录">☰</button>
-      <div class="brand" id="brand">
-        <span>Java + AI 全栈讲义站</span>
-        <span class="brand-tag">20 课 · 10 Demo</span>
+    <div class="topbar-inner">
+      <div class="topbar-left">
+        <button type="button" class="menu-btn" id="btn-menu" aria-label="展开课程目录">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+        </button>
+        <div class="brand" id="brand" role="button" tabindex="0">
+          <span class="brand-mark" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><path d="M9 7h7M9 11h5"/></svg>
+          </span>
+          <span class="brand-name">Java + AI 全栈讲义</span>
+          <span class="brand-tag">20 课 · 10 Demo</span>
+        </div>
       </div>
-    </div>
-    <div class="topbar-right">
-      <div class="search-wrap">
-        <input type="search" id="search-input" class="search-input" placeholder="搜索讲义 / 术语 (Ctrl+K)" autocomplete="off"/>
-        <div class="search-results" id="search-results"></div>
+
+      <div class="topbar-right">
+        <div class="search-wrap">
+          <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input type="search" id="search-input" class="search-input" placeholder="搜索讲义、术语或模块…" autocomplete="off"/>
+          <kbd class="search-kbd" aria-hidden="true">Ctrl K</kbd>
+          <div class="search-results" id="search-results"></div>
+        </div>
+        <a class="nav-pill-btn" href="#/doc/prompts" title="学生分发链接与 4 套 AI 学习/面试提示词">AI 提示词</a>
+        <a class="icon-btn icon-only" href="https://github.com/whitsats/Project-models" target="_blank" rel="noopener noreferrer" title="GitHub 源码与 10 个微 Demo 仓库" aria-label="GitHub 仓库">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2z"/></svg>
+        </a>
+        <button type="button" class="icon-btn theme-btn" id="btn-theme" title="切换深浅主题" aria-label="切换深浅主题"></button>
       </div>
-      <button type="button" class="icon-btn" id="btn-theme">浅色</button>
     </div>
   </header>
 
@@ -392,6 +424,7 @@ function buildHtml() {
     <nav class="sidebar" id="sidebar" aria-label="课程导航"></nav>
     <main class="main">
       <article class="article">
+        <div id="hero-slot"></div>
         <div class="doc-header" id="doc-header"></div>
         <div id="article-body"></div>
         <nav class="pager" id="pager" aria-label="上下篇"></nav>
@@ -403,11 +436,20 @@ function buildHtml() {
     </aside>
   </div>
 
-  <div class="modal" id="zoom-modal" role="dialog" aria-modal="true">
+  <button type="button" class="back-top" id="back-top" aria-label="回到顶部" title="回到顶部">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg>
+  </button>
+
+  <div class="modal" id="zoom-modal" role="dialog" aria-modal="true" aria-label="图解放大预览">
     <div class="modal-box">
       <div class="modal-bar">
-        <span>图解放大预览（按 Esc 关闭）</span>
-        <button type="button" class="mini-btn" id="zoom-close">关闭</button>
+        <span class="modal-title">图解放大预览（支持滚轮或按钮缩放 · Esc 关闭）</span>
+        <div class="modal-controls">
+          <button type="button" class="mini-btn" id="zoom-out" title="缩小">−</button>
+          <button type="button" class="mini-btn" id="zoom-reset" title="重置比例">100%</button>
+          <button type="button" class="mini-btn" id="zoom-in" title="放大">+</button>
+          <button type="button" class="mini-btn modal-close-btn" id="zoom-close">关闭</button>
+        </div>
       </div>
       <div class="modal-body" id="zoom-body"></div>
     </div>

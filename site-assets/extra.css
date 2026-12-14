@@ -1,0 +1,6 @@
+/* 仅用于优化纯文本提示词代码块（```text）的自动换行，避免学生阅读提示词时横向滚动；
+   不影响其余代码语言块与 Zensical classic 原生 Material 样式。 */
+.md-typeset .language-text pre > code {
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}

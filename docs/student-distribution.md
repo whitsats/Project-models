@@ -10,20 +10,21 @@
 
 | 用途 | 链接 | 说明 |
 | --- | --- | --- |
-| **在线讲义站（主推，免装环境）** | https://whitsats.github.io/Project-models/ | 手机/电脑打开即读；含 20 课完整讲义、60 张可放大 Mermaid 架构图、全站 `Ctrl+K` 搜索与深浅色切换 |
-| **离线讲义压缩包（断网可用）** | https://github.com/whitsats/Project-models/releases/latest | 校园网或 GitHub Pages 访问慢时直接下载压缩包，解压后双击 `index.html` 离线看全套讲义与图解 |
-| **源码与 10 个微 Demo 仓库** | https://github.com/whitsats/Project-models | 克隆到本地后运行 `D1–D10` 单场景微 Demo（全部支持零 API Key 离线演示）与共享 Docker Compose |
+| **在线讲义站（主推，免装环境）** | <https://whitsats.github.io/Project-models/> | 手机/电脑打开即读；含 20 课完整讲义、60 张 Mermaid 架构图、全站搜索与深浅色切换 |
+| **离线讲义压缩包（断网可用）** | <https://github.com/whitsats/Project-models/releases/latest> | 校园网或 GitHub Pages 访问慢时直接下载压缩包，解压后双击 `index.html` 离线看全套讲义与图解 |
+| **源码与 10 个微 Demo 仓库** | <https://github.com/whitsats/Project-models> | 克隆到本地后运行 `D1–D10` 单场景微 Demo（全部支持零 API Key 离线演示）与共享 Docker Compose |
 
 ### 1.2 在线讲义站高频直达页
 
-- **20 课授课总表（先看这张路线图）**：https://whitsats.github.io/Project-models/#/doc/schedule
-- **公共术语小抄（遇到黑话随时查）**：https://whitsats.github.io/Project-models/#/doc/glossary
-- **第 1 课 · 岗位地图与选型总纲（M0）**：https://whitsats.github.io/Project-models/#/doc/m0
-- **第 2–10 课 · Java 后端主线起点（M1）**：https://whitsats.github.io/Project-models/#/doc/m1
-- **第 11–18 课 · AI 与 Agent 主线起点（M8）**：https://whitsats.github.io/Project-models/#/doc/m8
-- **第 19 课 · 部署、排错与上线底线（M15）**：https://whitsats.github.io/Project-models/#/doc/m15
-- **第 20 课 · 简历防穿帮与三层追问（M16）**：https://whitsats.github.io/Project-models/#/doc/m16
-- **微 Demo 启动说明（仓库直达）**：https://github.com/whitsats/Project-models/blob/master/demos/README.md
+- **20 课授课总表（首页路线图）**：<https://whitsats.github.io/Project-models/>
+- **学生分发与 AI 提示词（本页在线版）**：<https://whitsats.github.io/Project-models/student-distribution/>
+- **公共术语小抄（遇到黑话随时查）**：<https://whitsats.github.io/Project-models/reference/glossary/>
+- **10 个微 Demo 启动说明**：<https://whitsats.github.io/Project-models/reference/demos/>
+- **第 1 课 · 岗位地图与选型总纲（M0）**：<https://whitsats.github.io/Project-models/00-roadmap/M0-career-map-architecture/>
+- **第 2–10 课 · Java 后端主线起点（M1）**：<https://whitsats.github.io/Project-models/01-java-backend/M1-engineering-foundation/>
+- **第 11–18 课 · AI 与 Agent 主线起点（M8）**：<https://whitsats.github.io/Project-models/02-ai-agent/M8-ai-gateway-spring-ai/>
+- **第 19 课 · 部署、排错与上线底线（M15）**：<https://whitsats.github.io/Project-models/03-fullstack-integration/M15-docker-deploy-troubleshooting/>
+- **第 20 课 · 简历防穿帮与三层追问（M16）**：<https://whitsats.github.io/Project-models/04-interview-prep/M16-interview-defense-playbook/>
 
 ### 1.3 学习建议（基础薄弱同学必读）
 
@@ -42,9 +43,9 @@
 https://whitsats.github.io/Project-models/
 
 2. 先看这 3 个页面：
-- 20 课总表：https://whitsats.github.io/Project-models/#/doc/schedule
-- 公共术语小抄：https://whitsats.github.io/Project-models/#/doc/glossary
-- 第 1 课总纲（M0）：https://whitsats.github.io/Project-models/#/doc/m0
+- 20 课总表：https://whitsats.github.io/Project-models/
+- 公共术语小抄：https://whitsats.github.io/Project-models/reference/glossary/
+- 第 1 课总纲（M0）：https://whitsats.github.io/Project-models/00-roadmap/M0-career-map-architecture/
 
 3. 断网/离线阅读包（解压双击 index.html 直接看 20 课 + 60 张图）：
 https://github.com/whitsats/Project-models/releases/latest
@@ -55,7 +56,7 @@ https://github.com/whitsats/Project-models
 使用提醒：
 - 本套讲义按「总纲 → Java 后端 → AI/Agent/RAG/MCP → 部署排错与面试」20 课顺序推进，重点看图解逻辑和面试追问收口，不死磕底层源码。
 - 自学、跑微 Demo、改简历、模拟面试可以直接复制配套 AI 提示词：
-  https://github.com/whitsats/Project-models/blob/master/docs/student-distribution.md
+  https://whitsats.github.io/Project-models/student-distribution/
 ```
 
 ---

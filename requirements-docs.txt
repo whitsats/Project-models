@@ -1,0 +1,16 @@
+# 课程文档站点（GitHub Pages）的构建工具。
+#
+# 与 whitsats/ai-dev-textbook、whitsats/sdd-course、whitsats/langgraph-agent-course
+# 保持同一套 Zensical 构建栈。不污染仓库内任何运行环境，直接通过 uvx 隔离运行：
+#
+#   python tools/build_site.py
+#   uvx --with-requirements requirements-docs.txt zensical serve
+#   uvx --with-requirements requirements-docs.txt zensical build --strict --clean
+#
+# 本机提示：若全局 uv 配置（%APPDATA%/uv/uv.toml）指向清华镜像且拉取 zensical 报 403，
+# 本地跑时临时指定官方索引即可（CI runner 不受影响）：
+#
+#   $env:UV_DEFAULT_INDEX="https://pypi.org/simple"; uvx --with-requirements requirements-docs.txt zensical serve
+#
+# 精确锁定版本，升级前需先本地验证 --strict 与 60 张 Mermaid 图渲染。
+zensical==0.0.64
