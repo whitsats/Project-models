@@ -1,6 +1,155 @@
-/* 仅用于优化纯文本提示词代码块（```text）的自动换行，避免学生阅读提示词时横向滚动；
-   不影响其余代码语言块与 Zensical classic 原生 Material 样式。 */
+/* ============================================================================
+ * 1. 纯文本提示词代码块（```text）自动换行，避免阅读 AI 提示词时横向裁切
+ * ============================================================================ */
 .md-typeset .language-text pre > code {
   white-space: pre-wrap;
   overflow-wrap: break-word;
+}
+
+/* ============================================================================
+ * 2. 宽表格横向平滑滚动（彻底解决 5~6 列课表被挤成细长竖条、腰斩代码标识符）
+ * ============================================================================ */
+.md-typeset__scrollwrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: 6px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--md-default-fg-color--lighter) transparent;
+}
+
+.md-typeset__scrollwrap::-webkit-scrollbar {
+  height: 8px;
+}
+
+.md-typeset__scrollwrap::-webkit-scrollbar-track {
+  background: var(--md-default-fg-color--lightest);
+  border-radius: 999px;
+}
+
+.md-typeset__scrollwrap::-webkit-scrollbar-thumb {
+  background: var(--md-default-fg-color--lighter);
+  border-radius: 999px;
+}
+
+.md-typeset__scrollwrap::-webkit-scrollbar-thumb:hover {
+  background: var(--md-accent-fg-color);
+}
+
+.md-typeset__table {
+  display: inline-block;
+  min-width: 100%;
+  box-sizing: border-box;
+}
+
+/* 覆盖 Zensical 默认 overflow:hidden，避免破坏内部首列 position:sticky */
+html .md-typeset__table table:not([class]) {
+  overflow: visible;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.md-typeset table:not([class]) th {
+  white-space: nowrap;
+  background-color: var(--md-code-bg-color);
+}
+
+.md-typeset table:not([class]) td {
+  word-break: normal;
+  overflow-wrap: break-word;
+  line-height: 1.65;
+}
+
+/* 短行内代码（如 POST /api/reset、403 ROLE_DENIED）不断词，超长命令允许正常折行 */
+.md-typeset table:not([class]) td code {
+  white-space: nowrap;
+  word-break: keep-all;
+}
+
+/* 4 列表：如模块演练表、对比表 */
+html .md-typeset__table table:not([class]):has(thead th:nth-child(4)) {
+  width: 50rem;
+  table-layout: auto;
+}
+
+/* 5 列表：如阶段配比、10 类高危写法对照表 */
+html .md-typeset__table table:not([class]):has(thead th:nth-child(5)) {
+  width: 60rem;
+  table-layout: fixed;
+}
+
+html .md-typeset__table table:not([class]):has(thead th:nth-child(5)) th:first-child,
+html .md-typeset__table table:not([class]):has(thead th:nth-child(5)) td:first-child {
+  width: 6.5rem;
+}
+
+/* 6 列及以上宽表：如 20 课授课总表、10 个微 Demo 速查表
+   固定合理总宽（约 1264px）触发容器横移，同时各长文本列自然换行不拉成超长单行 */
+html .md-typeset__table table:not([class]):has(thead th:nth-child(6)) {
+  width: 79rem;
+  table-layout: fixed;
+}
+
+html .md-typeset__table table:not([class]):has(thead th:nth-child(6)) th:first-child,
+html .md-typeset__table table:not([class]):has(thead th:nth-child(6)) td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  width: 5.5rem;
+  white-space: nowrap;
+  font-weight: 600;
+  background-color: var(--md-default-bg-color);
+  box-shadow: 2px 0 6px -2px rgba(0, 0, 0, 0.14);
+}
+
+html .md-typeset__table table:not([class]):has(thead th:nth-child(6)) th:first-child {
+  background-color: var(--md-code-bg-color);
+  z-index: 3;
+}
+
+html .md-typeset__table table:not([class]):has(thead th:nth-child(6)) th:nth-child(2),
+html .md-typeset__table table:not([class]):has(thead th:nth-child(6)) td:nth-child(2) {
+  width: 6rem;
+  white-space: nowrap;
+}
+
+html .md-typeset__table table:not([class]):has(thead th:nth-child(6)) th:nth-child(3),
+html .md-typeset__table table:not([class]):has(thead th:nth-child(6)) td:nth-child(3) {
+  width: 13.5rem;
+}
+
+html .md-typeset__table table:not([class]):has(thead th:nth-child(6)) th:nth-child(4),
+html .md-typeset__table table:not([class]):has(thead th:nth-child(6)) td:nth-child(4) {
+  width: 18rem;
+}
+
+html .md-typeset__table table:not([class]):has(thead th:nth-child(6)) th:nth-child(5),
+html .md-typeset__table table:not([class]):has(thead th:nth-child(6)) td:nth-child(5) {
+  width: 19rem;
+}
+
+html .md-typeset__table table:not([class]):has(thead th:nth-child(6)) th:nth-child(6),
+html .md-typeset__table table:not([class]):has(thead th:nth-child(6)) td:nth-child(6) {
+  width: 17rem;
+}
+
+/* 6 列表里若有长启动命令（如 D1-D10 速查表第 5 列），允许长 code 在格内优雅折行 */
+html .md-typeset__table table:not([class]):has(thead th:nth-child(6)) td:nth-child(3) code,
+html .md-typeset__table table:not([class]):has(thead th:nth-child(6)) td:nth-child(5) code {
+  white-space: normal;
+  word-break: break-word;
+}
+
+/* 但短状态码/路由（如 Demo 动作里的短 code）依然尽量不劈碎，让容器按空格换词 */
+html .md-typeset__table table:not([class]):has(thead th:nth-child(6)) td:nth-child(5) code {
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+
+/* 移动端：取消首列 sticky 留出更大横向视野，纯横向滑动且页面 0 溢出 */
+@media screen and (max-width: 48em) {
+  html .md-typeset__table table:not([class]):has(thead th:nth-child(6)) th:first-child,
+  html .md-typeset__table table:not([class]):has(thead th:nth-child(6)) td:first-child {
+    position: static;
+    box-shadow: none;
+  }
 }
